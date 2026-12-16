@@ -24,17 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,15 +74,42 @@ import com.example.myapp.ui.Segmented
 import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.myapp.domain.FinanceDate
+import com.example.myapp.ui.ListRow
+import com.example.myapp.ui.Tone
+import java.util.Calendar
+import java.util.TimeZone
 
 private fun grouped(s: String): String = if (s.isEmpty()) "" else s.toLong().vnd().removeSuffix(" đ")
 
 // ---------------- S09 Thêm giao dịch ----------------
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTxnScreen(initial: TxType) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { AddTxnViewModel(finance, initial) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val initialMillis = remember(vm.day) {
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(
+                FinanceDate.year(vm.day),
+                FinanceDate.month(vm.day) - 1,
+                FinanceDate.day(vm.day)
+            )
+        }.timeInMillis
+    }
     val data by vm.data.collectAsStateWithLifecycle()
     val t = vm.type
 
@@ -125,6 +149,15 @@ fun AddTxnScreen(initial: TxType) {
                 }
             }
             AppField("Ghi chú", vm.note, { vm.note = it }, placeholder = "Không bắt buộc", leading = Icons.Rounded.EditNote)
+            AppCard(padding = 0.dp) {
+                ListRow(
+                    icon = Icons.Rounded.CalendarToday,
+                    title = "Ngày giao dịch",
+                    subtitle = FinanceDate.label(vm.day),
+                    tone = Tone.Info,
+                    onClick = { showDatePicker = true }
+                )
+            }
             AppCard(radius = 20.dp, padding = 0.dp) {
                 Row(
                     Modifier.fillMaxWidth().clickable(role = Role.Switch) { vm.recurring = !vm.recurring }.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -143,6 +176,37 @@ fun AddTxnScreen(initial: TxType) {
         AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
         // Bàn phím số riêng cho ô số tiền; ẩn khi bàn phím hệ thống đang mở (nhập ghi chú).
         if (!imeOpen) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
+    }
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                                timeInMillis = millis
+                            }
+                            val picked = cal.get(Calendar.YEAR) * 10000 +
+                                    (cal.get(Calendar.MONTH) + 1) * 100 +
+                                    cal.get(Calendar.DAY_OF_MONTH)
+                            vm.onDay(picked)
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Chọn")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Hủy")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 }
 
