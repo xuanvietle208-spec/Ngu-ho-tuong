@@ -755,18 +755,22 @@ private fun InviteActions(
 ) {
     val c = AppTheme.colors
 
+    val groupInvites = items.filter { it.groupId == groupId }
+    val now = System.currentTimeMillis()
+    val hasActiveInvite = groupInvites.any { invite ->
+        now - invite.createdAt.toDate().time < 600_000L
+    }
+
     TextButton(
         onClick = {
             vm.issue(groupId)
         },
-        enabled = !vm.busy
+        enabled = !vm.busy && !hasActiveInvite
     ) {
-        Text("Tạo mã mời")
+        Text(if (hasActiveInvite) "Đã có mã hiệu lực" else "Tạo mã mời")
     }
 
-    items.filter {
-        it.groupId == groupId
-    }.forEach { invite ->
+    groupInvites.forEach { invite ->
         val expires = java.text.SimpleDateFormat(
             "dd/MM HH:mm:ss",
             LocalLocale.current.platformLocale
