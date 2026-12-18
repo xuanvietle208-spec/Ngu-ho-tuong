@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.dp
 import com.example.myapp.R
 import com.example.myapp.ui.navigation.LocalNav
@@ -146,24 +147,45 @@ fun LoginScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
+    val back = if (nav.stack.size > 1) ({ nav.pop() }) else null
     BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).imePadding()) {
-        // Rộng tối đa 420dp (340dp khi xoay ngang) để hero không giãn không kéo giãn hero; cuộn được khi bàn phím mở; chân trang bám đáy khi nội dung ngắn hơn màn hình.
-        Column(Modifier.align(Alignment.TopCenter).widthIn(max = if (maxWidth > maxHeight) 340.dp else 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
-            LoginHero(onBack = if (nav.stack.size > 1) ({ nav.pop() }) else null)
-            LoginTitle()
-            LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LoginField("Email", vm.email, { vm.email = it }, "ten@email.com", R.drawable.login_ic_mail, error = vm.emailError, keyboardType = KeyboardType.Email)
-                    LoginField("Mật khẩu", vm.password, vm::onPassword, "Nhập mật khẩu", R.drawable.login_ic_lock, error = vm.passwordError, password = true)
-                    Text(
-                        "Quên mật khẩu?", style = AppType.labelLarge.copy(fontSize = 13.sp), color = c.primary,
-                        modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable(role = Role.Button) { nav.push(Route.Forgot) }.padding(horizontal = 6.dp, vertical = 8.dp),
-                    )
-                    LoginButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
+        if (maxWidth > maxHeight) {
+            // Xoay ngang: hero một nửa bên trái, biểu mẫu cuộn được bên phải để hero không chiếm hết màn hình.
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { LoginHero(onBack = back) }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    LoginFormBody(vm)
+                    Spacer(Modifier.weight(1f))
+                    LoginFooter(onRegister = { nav.push(Route.Register) })
                 }
             }
-            Spacer(Modifier.weight(1f))
-            LoginFooter(onRegister = { nav.push(Route.Register) })
+        } else {
+            // Dọc: rộng tối đa 420dp để hero không giãn; cuộn được khi bàn phím mở; chân trang bám đáy khi nội dung ngắn.
+            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+                LoginHero(onBack = back)
+                LoginFormBody(vm)
+                Spacer(Modifier.weight(1f))
+                LoginFooter(onRegister = { nav.push(Route.Register) })
+            }
+        }
+    }
+}
+
+/** Tiêu đề và thẻ biểu mẫu đăng nhập, dùng chung cho bố cục dọc và ngang. */
+@Composable
+private fun LoginFormBody(vm: LoginViewModel) {
+    val c = AppTheme.colors
+    val nav = LocalNav.current
+    LoginTitle()
+    LoginCard(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LoginField("Email", vm.email, { vm.email = it }, "ten@email.com", R.drawable.login_ic_mail, error = vm.emailError, keyboardType = KeyboardType.Email)
+            LoginField("Mật khẩu", vm.password, vm::onPassword, "Nhập mật khẩu", R.drawable.login_ic_lock, error = vm.passwordError, password = true)
+            Text(
+                "Quên mật khẩu?", style = AppType.labelLarge.copy(fontSize = 13.sp), color = c.primary,
+                modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable(role = Role.Button) { nav.push(Route.Forgot) }.padding(horizontal = 6.dp, vertical = 8.dp),
+            )
+            LoginButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
         }
     }
 }
