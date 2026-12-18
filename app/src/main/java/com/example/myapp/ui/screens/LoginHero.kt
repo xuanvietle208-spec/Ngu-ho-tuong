@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Text
 import com.example.myapp.ui.theme.AppType
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.example.myapp.ui.theme.AppTheme
 import kotlin.math.abs
 import kotlin.math.cos
@@ -63,13 +64,6 @@ val IntroHeroSpec = HeroSpec(
     height = 360f, k = 1.45f, cy = 177f,
     sparkles = listOf(Triple(55f, 110f, 9f), Triple(245f, 165f, 7.5f), Triple(177f, 311f, 7.5f)),
     coins = listOf(Triple(217f, 57f, 11f), Triple(32f, 157f, 13f), Triple(241f, 263f, 24f)),
-)
-
-/** Bố cục gọn cho màn tạo tài khoản: hero thấp 170, nhóm nhân vật nhỏ 0,62 để chừa chỗ cho bốn ô nhập. */
-val RegisterHeroSpec = HeroSpec(
-    height = 170f, k = 0.62f, cy = 76f,
-    sparkles = listOf(Triple(78f, 40f, 8f), Triple(192f, 92f, 6.5f)),
-    coins = listOf(Triple(46f, 70f, 15f), Triple(214f, 38f, 11f), Triple(222f, 96f, 8.5f)),
 )
 
 /**
@@ -221,16 +215,17 @@ private fun HeroBackButton(u: Dp, onBack: () -> Unit) {
 /**
  * Phần đầu màn tạo tài khoản (hướng A): nền gradient như màn đăng nhập, tiêu đề trắng bên trái,
  * nhóm năm bạn trong vòng tròn bên phải, hai nhãn lợi ích bên dưới. Chừa `bottomSpace` để thẻ form nổi đè lên.
+ * `fillHeight` (khi xoay ngang): phần đầu cao hết màn, tiêu đề và nhãn nằm giữa theo chiều dọc.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RegisterHero(onBack: (() -> Unit)?, modifier: Modifier = Modifier, bottomSpace: Dp = 52.dp) {
+fun RegisterHero(onBack: (() -> Unit)?, modifier: Modifier = Modifier, bottomSpace: Dp = 52.dp, fillHeight: Boolean = false) {
     val c = AppTheme.colors
     Box(
         modifier.fillMaxWidth().clipToBounds()
             .drawBehind { drawHeroBackground(c.hero, c.heroEnd, size.height / (size.width / 270f)) },
     ) {
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = bottomSpace)) {
+        Column(Modifier.fillMaxWidth().then(if (fillHeight) Modifier.fillMaxHeight() else Modifier).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = bottomSpace)) {
             if (onBack != null) {
                 Box(
                     Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
@@ -238,6 +233,7 @@ fun RegisterHero(onBack: (() -> Unit)?, modifier: Modifier = Modifier, bottomSpa
                     contentAlignment = Alignment.Center,
                 ) { Image(painterResource(R.drawable.login_ic_back), "Quay lại", Modifier.size(22.dp)) }
             } else Spacer(Modifier.height(40.dp))
+            if (fillHeight) Spacer(Modifier.weight(1f))
             Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Tạo tài khoản", style = AppType.headline.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold), color = Color.White)
@@ -252,6 +248,7 @@ fun RegisterHero(onBack: (() -> Unit)?, modifier: Modifier = Modifier, bottomSpa
                 HeroChip("Miễn phí")
                 HeroChip("Dùng cả khi offline")
             }
+            if (fillHeight) Spacer(Modifier.weight(1.4f))
         }
     }
 }
