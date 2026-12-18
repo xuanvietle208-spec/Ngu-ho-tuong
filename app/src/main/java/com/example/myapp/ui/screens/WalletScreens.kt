@@ -239,7 +239,7 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
                     colorIndex = index,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionTile(Icons.Rounded.SouthWest, "Nạp tiền", c.pastels[2], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = true)) }
+                    ActionTile(Icons.Rounded.SouthWest, "Nạp tiền", c.pastels[4], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = true)) }
                     ActionTile(Icons.Rounded.NorthEast, "Chuyển đi", c.pastels[7], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = false)) }
                 }
                 AppCard(radius = 24.dp) {

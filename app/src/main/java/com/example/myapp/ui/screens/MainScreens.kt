@@ -138,6 +138,7 @@ import kotlin.math.abs
 import com.example.myapp.domain.BudgetLevel
 import com.example.myapp.ui.BrandIcon
 import com.example.myapp.ui.brandKeyOf
+import com.example.myapp.ui.iconContainer
 import com.example.myapp.ui.IconTone
 
 private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val brandKey: String)
@@ -303,8 +304,8 @@ private fun HeroAction(icon: ImageVector, label: String, modifier: Modifier, onC
         modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(c.primaryDeep), contentAlignment = Alignment.Center) {
-            val key = brandKeyOf(icon)
+        val key = brandKeyOf(icon)
+        Box(Modifier.size(44.dp).clip(CircleShape).background(iconContainer(key)), contentAlignment = Alignment.Center) {
             if (key != null) BrandIcon(key, 28.dp) else Icon(icon, null, tint = c.primary)
         }
         Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 2)
@@ -318,7 +319,7 @@ private fun MonthStat(icon: ImageVector, label: String, value: String, modifier:
         modifier.clip(RoundedCornerShape(20.dp)).background(c.card).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(c.primaryDeep), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(iconContainer(brandKeyOf(icon))), contentAlignment = Alignment.Center) {
             Icon(icon, null, modifier = Modifier.size(20.dp))
         }
         Column {
@@ -453,7 +454,7 @@ fun ReportScreen() {
             }
             // Tổng thu / chi trong kỳ
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SumCard(Icons.Rounded.SouthWest, c.pastels[2], income.vnd(), "Thu nhập", Modifier.weight(1f))
+                SumCard(Icons.Rounded.SouthWest, c.pastels[4], income.vnd(), "Thu nhập", Modifier.weight(1f))
                 SumCard(Icons.Rounded.NorthEast, c.pastels[7], total.vnd(), "Chi tiêu", Modifier.weight(1f))
             }
             // Giao dịch trong kỳ, lọc theo thu hoặc chi
