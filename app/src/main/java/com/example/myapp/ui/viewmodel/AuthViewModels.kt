@@ -55,6 +55,12 @@ class RegisterViewModel(private val auth: AuthRepository) : ViewModel() {
     val confirmError get() = if (tried && confirm != password) "Mật khẩu nhập lại không khớp" else null
     val agreeError get() = tried && !agree
 
+    // Trạng thái hiển thị ngay khi đang gõ (không cần bấm nút): ô đúng có dấu tích, mật khẩu có ba điều kiện.
+    val nameOk get() = name.isNotBlank()
+    val emailOk get() = validEmail(email) && authError == null
+    val passwordRules get() = listOf(password.length >= 8, password.any { it.isLetter() }, password.any { it.isDigit() })
+    val confirmOk get() = confirm.isNotEmpty() && confirm == password
+
     fun onEmail(value: String) { email = value; authError = null }
 
     fun register(onSuccess: () -> Unit) {
