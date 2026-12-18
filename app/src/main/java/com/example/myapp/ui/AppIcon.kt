@@ -17,7 +17,7 @@ import com.example.myapp.ui.theme.AppTheme
  * Thay cho material3.Icon: nếu icon có bản C (brandKeyOf) thì vẽ bằng bộ icon nét xanh theo theme,
  * ngược lại dùng icon Material như cũ. Màu `tint` chỉ để chọn tông:
  * trắng/onHero -> OnHero, textMuted/outlineStrong -> Muted, xanh/chữ -> Brand.
- * Tint màu trạng thái (đỏ, xanh lá, cam...) giữ nguyên icon Material để không mất ngữ nghĩa màu.
+ * Tint đỏ (expense) -> Danger, xanh lá (income) -> Success; màu trạng thái khác giữ icon Material.
  */
 @Composable
 fun Icon(
@@ -30,7 +30,10 @@ fun Icon(
     val c = AppTheme.colors
     val tone = when {
         key == null -> null
-        tint == Color.Unspecified || tint == c.primary || tint == c.onDeep || tint == c.text || tint == c.secondary -> IconTone.Brand
+        tint == c.expense -> IconTone.Danger
+        tint == c.income -> IconTone.Success
+        // Màu xanh mặc định: để BrandIcon tự đổi sang đỏ/xanh lá nếu icon mang ý nghĩa (xóa, thêm, thu, chi).
+        tint == Color.Unspecified || tint == c.primary || tint == c.onDeep || tint == c.text || tint == c.secondary -> semanticTone(key) ?: IconTone.Brand
         tint == c.onHero || tint.luminance() > 0.92f -> IconTone.OnHero
         tint == c.textMuted || tint == c.outlineStrong -> IconTone.Muted
         else -> null

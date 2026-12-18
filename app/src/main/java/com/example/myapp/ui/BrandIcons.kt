@@ -129,7 +129,25 @@ private class P(val kind: K, val d: String) {
 }
 
 /** Màu của icon: Brand (mặc định), Muted (tab chưa chọn), OnHero (trên thẻ xanh). */
-enum class IconTone { Brand, Muted, OnHero }
+enum class IconTone { Brand, Muted, OnHero, Danger, Success }
+
+/** Màu theo ý nghĩa của icon: xóa và tiền ra (chi, chuyển đi) màu đỏ; thêm và tiền vào (thu, nạp) màu xanh lá. */
+fun semanticTone(key: String): IconTone? = when (key) {
+    "delete", "north_east" -> IconTone.Danger
+    "add", "south_west" -> IconTone.Success
+    else -> null
+}
+
+/** Nền ô tròn chứa icon: đỏ nhạt cho icon đỏ, xanh lá nhạt cho icon xanh lá, còn lại xanh dương nhạt. */
+@Composable
+fun iconContainer(key: String?): Color {
+    val c = AppTheme.colors
+    return when (key?.let(::semanticTone)) {
+        IconTone.Danger -> c.errorContainer
+        IconTone.Success -> c.incomeContainer
+        else -> c.primaryDeep
+    }
+}
 
 private val SHAPES: Map<String, List<P>> = mapOf(
     "restaurant" to listOf(
@@ -759,9 +777,11 @@ fun brandKeyOf(icon: ImageVector): String? = when (icon) {
  * Mọi màu lấy từ theme nên tự đổi theo chế độ sáng/tối.
  */
 @Composable
-fun BrandIcon(key: String, size: Dp = 24.dp, tone: IconTone = IconTone.Brand, modifier: Modifier = Modifier) {
+fun BrandIcon(key: String, size: Dp = 24.dp, tone: IconTone? = null, modifier: Modifier = Modifier) {
     val shapes = SHAPES[key] ?: return
     val c = AppTheme.colors
+    // Không chỉ định tông thì icon có ý nghĩa (xóa, thêm, thu, chi) tự lấy màu đỏ/xanh lá, còn lại xanh dương.
+    val tone = tone ?: semanticTone(key) ?: IconTone.Brand
     val ink: Color
     val accent: Color
     val shift: Color
@@ -776,6 +796,14 @@ fun BrandIcon(key: String, size: Dp = 24.dp, tone: IconTone = IconTone.Brand, mo
         }
         IconTone.OnHero -> {
             ink = c.onHero; accent = c.onHero.copy(alpha = 0.8f); shift = c.onHero.copy(alpha = 0.22f); shifted = false
+        }
+        IconTone.Danger -> {
+            ink = c.expense; accent = c.expense
+            shift = lerp(c.errorContainer, c.expense, if (c.isDark) 0.35f else 0.25f); shifted = true
+        }
+        IconTone.Success -> {
+            ink = c.income; accent = c.income
+            shift = lerp(c.incomeContainer, c.income, if (c.isDark) 0.35f else 0.25f); shifted = true
         }
     }
     Canvas(modifier.size(size)) {
@@ -793,10 +821,10 @@ fun BrandIcon(key: String, size: Dp = 24.dp, tone: IconTone = IconTone.Brand, mo
     }
 }
 
-/** Ô tròn nền primaryDeep chứa icon bản C (icon chiếm 56% ô). */
+/** Ô tròn chứa icon bản C (icon chiếm 56% ô); nền đỏ/xanh lá nhạt cho icon có ý nghĩa, còn lại primaryDeep. */
 @Composable
 fun IconTile(key: String, size: Dp = 40.dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(CircleShape).background(AppTheme.colors.primaryDeep), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(CircleShape).background(iconContainer(key)), contentAlignment = Alignment.Center) {
         BrandIcon(key, size * 0.56f)
     }
 }
