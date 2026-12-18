@@ -185,7 +185,8 @@ fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
             Modifier.align(Alignment.CenterEnd).padding(end = 7.dp).size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)),
             contentAlignment = Alignment.Center,
         ) {
-            Text("→", style = AppType.button.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = Color.White)
+            // Mũi tên vẽ bằng vector (không dùng ký tự "→") để luôn nằm chính giữa vòng tròn, không lệch theo dòng chữ của phông.
+            Image(painterResource(R.drawable.login_ic_arrow), null, Modifier.size(20.dp))
         }
     }
 }
