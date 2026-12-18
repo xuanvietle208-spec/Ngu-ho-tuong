@@ -240,7 +240,9 @@ fun OverviewScreen() {
                 }
                 Text(if (hide) "••••••••" else data.totalBalance.vnd(), style = AppType.amountL, color = c.onHero)
                 Spacer(Modifier.height(20.dp))
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(vertical = 12.dp)) {
+                // Chế độ tối: khay dùng lớp trắng mờ để nổi nhẹ trên nền xanh, thay vì thẻ đen đè lên.
+                val trayBg = if (c.isDark) c.onHero.copy(alpha = 0.14f) else c.card
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(trayBg).padding(vertical = 12.dp)) {
                     HeroAction(Icons.Rounded.NorthEast, "Thêm chi", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
                     HeroAction(Icons.Rounded.SouthWest, "Thêm thu", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.INCOME)) }
                     HeroAction(Icons.Rounded.SwapHoriz, "Chuyển ví", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
@@ -307,7 +309,8 @@ private fun HeroAction(icon: ImageVector, label: String, modifier: Modifier, onC
         Box(Modifier.size(44.dp).clip(CircleShape).background(iconContainer(key)), contentAlignment = Alignment.Center) {
             if (key != null) BrandIcon(key, 28.dp) else Icon(icon, null, tint = c.primary)
         }
-        Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 2)
+        // Khay nằm trên thẻ xanh nên chữ luôn dùng màu onHero ở chế độ tối.
+        Text(label, style = AppType.labelMedium, color = if (c.isDark) c.onHero else c.text, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -443,7 +446,7 @@ fun ReportScreen() {
                 IncomeExpenseChart(s.labels, s.income, s.expense, bars = vm.chartStyle == 1, upTo = s.pastCount)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LegendDot(c.primary, "Thu nhập")
+                    LegendDot(c.income, "Thu nhập")
                     Spacer(Modifier.width(16.dp))
                     LegendDot(c.expense, "Chi tiêu")
                     Spacer(Modifier.weight(1f))

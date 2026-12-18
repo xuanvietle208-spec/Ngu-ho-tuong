@@ -80,7 +80,7 @@ val DarkAppColors = AppColors(
     outline = Color(0xFF2E3544), outlineStrong = Color(0xFF8891A3),
     text = Color(0xFFE6E9F0), textMuted = Color(0xFFAEB5C3),
     primary = Color(0xFF8AB4FF), onPrimary = Color(0xFF0B2A6B),
-    hero = Color(0xFF2557D6), heroEnd = Color(0xFF173FAF), onHero = Color(0xFFFFFFFF),
+    hero = Color(0xFF1E429F), heroEnd = Color(0xFF16306E), onHero = Color(0xFFFFFFFF),
     primaryDeep = Color(0xFF1B2A4A), onDeep = Color(0xFFC9DAFF),
     primaryTint = Color(0xFF22335A), onTint = Color(0xFFD6E2FF),
     secondary = Color(0xFF9DB8F5),
