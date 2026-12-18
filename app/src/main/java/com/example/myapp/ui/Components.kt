@@ -338,8 +338,8 @@ fun AppChip(text: String, selected: Boolean, icon: ImageVector? = null, onClick:
                 .clip(shape)
                 .background(if (selected) c.primary else c.card)
                 .then(if (!selected) Modifier.border(1.dp, c.outline, shape) else Modifier)
-                .padding(start = if (lead != null) 8.dp else 16.dp, end = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = if (lead != null) 8.dp else 12.dp, end = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (lead != null) Icon(lead, null, tint = if (selected) c.onPrimary else c.primary, modifier = Modifier.size(18.dp))
