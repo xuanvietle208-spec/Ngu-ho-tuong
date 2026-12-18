@@ -30,6 +30,20 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Text
+import com.example.myapp.ui.theme.AppType
 import com.example.myapp.ui.theme.AppTheme
 import kotlin.math.abs
 import kotlin.math.cos
@@ -202,4 +216,81 @@ private fun HeroBackButton(u: Dp, onBack: () -> Unit) {
     ) {
         Image(painterResource(R.drawable.login_ic_back), "Quay lại", Modifier.size(u * 16.5f))
     }
+}
+
+/**
+ * Phần đầu màn tạo tài khoản (hướng A): nền gradient như màn đăng nhập, tiêu đề trắng bên trái,
+ * nhóm năm bạn trong vòng tròn bên phải, hai nhãn lợi ích bên dưới. Chừa `bottomSpace` để thẻ form nổi đè lên.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RegisterHero(onBack: (() -> Unit)?, modifier: Modifier = Modifier, bottomSpace: Dp = 52.dp) {
+    val c = AppTheme.colors
+    Box(
+        modifier.fillMaxWidth().clipToBounds()
+            .drawBehind { drawHeroBackground(c.hero, c.heroEnd, size.height / (size.width / 270f)) },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = bottomSpace)) {
+            if (onBack != null) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
+                        .clickable(onClickLabel = "Quay lại", role = Role.Button, onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) { Image(painterResource(R.drawable.login_ic_back), "Quay lại", Modifier.size(22.dp)) }
+            } else Spacer(Modifier.height(40.dp))
+            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Tạo tài khoản", style = AppType.headline.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold), color = Color.White)
+                    Text(
+                        "Chỉ mất một phút để bắt đầu quản lý chi tiêu cùng bạn bè",
+                        style = AppType.body.copy(fontSize = 13.sp, lineHeight = 18.sp), color = Color.White.copy(alpha = 0.85f),
+                    )
+                }
+                CrewBadge(Modifier.padding(start = 16.dp, end = 8.dp))
+            }
+            FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                HeroChip("Miễn phí")
+                HeroChip("Dùng cả khi offline")
+            }
+        }
+    }
+}
+
+/** Nhóm năm bạn trong đĩa tròn 76dp có bóng, quanh là hai vòng mờ, hai đồng xu và hai ngôi sao. */
+@Composable
+private fun CrewBadge(modifier: Modifier = Modifier) {
+    val d = 76.dp
+    Box(
+        modifier.size(d).drawBehind {
+            val r = size.minDimension
+            drawCircle(Color.White.copy(alpha = 0.16f), radius = r * 0.61f)
+            drawCircle(Color.White.copy(alpha = 0.24f), radius = r * 0.70f, style = Stroke(width = 1.dp.toPx()))
+            drawCircle(
+                Color.White.copy(alpha = 0.18f), radius = r * 0.90f,
+                style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))),
+            )
+        },
+    ) {
+        Box(
+            Modifier.matchParentSize()
+                .shadow(10.dp, CircleShape, ambientColor = Color.Transparent, spotColor = Color(0xFF0A1E64).copy(alpha = 0.4f))
+                .clip(CircleShape).background(Color(0xFFDCE7FE)),
+        ) {
+            Image(painterResource(R.drawable.login_crew), null, Modifier.align(Alignment.BottomCenter).offset(y = 2.dp).size(76.dp, 66.dp))
+        }
+        Image(painterResource(R.drawable.login_coin), null, Modifier.offset((-18).dp, (-28).dp).size(13.dp))
+        Image(painterResource(R.drawable.login_coin), null, Modifier.offset(68.dp, 84.dp).size(10.dp))
+        Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset(62.dp, (-32).dp).size(8.dp))
+        Image(painterResource(R.drawable.login_sparkle), null, Modifier.offset((-14).dp, 92.dp).size(7.dp))
+    }
+}
+
+/** Nhãn lợi ích trên nền xanh: chữ trắng đậm, nền trắng mờ 16%, viền trắng mờ. */
+@Composable
+private fun HeroChip(text: String) {
+    Text(
+        text, style = AppType.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = Color.White,
+        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
