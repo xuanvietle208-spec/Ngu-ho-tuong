@@ -179,7 +179,8 @@ fun WalletsScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(w.name, style = AppType.titleCard, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            KindBadge(kindLabel(w.iconKey))
+                            // Ví đặt tên trùng loại ("Tiền mặt") thì bỏ nhãn loại cho khỏi lặp chữ.
+                            if (!w.name.equals(kindLabel(w.iconKey), ignoreCase = true)) KindBadge(kindLabel(w.iconKey))
                         }
                         AppIconButton(Icons.Rounded.MoreHoriz, "Cài đặt ${w.name}", { nav.push(Route.WalletDetail(w.id, openSettings = true)) }, tint = c.text)
                     }
