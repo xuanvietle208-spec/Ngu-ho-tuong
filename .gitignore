@@ -16,4 +16,13 @@ local.properties
 .kotlin/
 .idea/
 /app/google-services.json
+# AI agent skills
+/.agents/
+/.claude/
+/skills-lock.json
+
+# Firebase CLI
+/.firebase/
+firebase-debug.log
+firebase-debug.*.log
 
