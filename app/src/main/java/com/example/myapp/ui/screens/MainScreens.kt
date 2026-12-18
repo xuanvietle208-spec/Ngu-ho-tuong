@@ -607,9 +607,8 @@ private fun SumCard(icon: ImageVector, tone: Pair<Color, Color>, value: String, 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(tone.first), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(tone.second), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = tone.first, modifier = Modifier.size(16.dp))
-            }
+            // Mũi tên thu/chi tự lấy màu xanh lá/đỏ trên nền tròn nhạt cùng tông.
+            Icon(icon, null, modifier = Modifier.size(24.dp))
         }
         Column {
             Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
