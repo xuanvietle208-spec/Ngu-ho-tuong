@@ -338,7 +338,8 @@ private fun ServiceItem(icon: ImageVector, label: String, modifier: Modifier, on
         modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PastelBadge(icon, label, 56.dp)
+        // Icon phẳng, không ô tròn nền: để nét icon tự đứng, hàng tiện ích nhẹ hẳn đi.
+        Icon(icon, null, modifier = Modifier.size(28.dp), tint = c.primary)
         Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
