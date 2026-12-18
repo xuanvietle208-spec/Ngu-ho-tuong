@@ -757,9 +757,10 @@ private fun InviteActions(
 
     val groupInvites = items.filter { it.groupId == groupId }
     val now = System.currentTimeMillis()
-    val hasActiveInvite = groupInvites.any { invite ->
+    val validInvites = groupInvites.filter { invite ->
         now - invite.createdAt.toDate().time < 600_000L
     }
+    val hasActiveInvite = validInvites.isNotEmpty()
 
     TextButton(
         onClick = {
@@ -770,7 +771,7 @@ private fun InviteActions(
         Text(if (hasActiveInvite) "Đã có mã hiệu lực" else "Tạo mã mời")
     }
 
-    groupInvites.forEach { invite ->
+    validInvites.forEach { invite ->
         val expires = java.text.SimpleDateFormat(
             "dd/MM HH:mm:ss",
             LocalLocale.current.platformLocale

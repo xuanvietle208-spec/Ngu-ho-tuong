@@ -142,8 +142,10 @@ class FirestoreGroupInviteRepository(
 
                         } else {
 
+                            val now = System.currentTimeMillis()
                             val items = snapshot.documents
                                 .map(::read)
+                                .filter { now - it.createdAt.toDate().time < 600_000L }
                                 .sortedByDescending {
                                     it.createdAt
                                 }
@@ -204,11 +206,10 @@ class FirestoreGroupInviteRepository(
         }
 
         val user = session()
+        val docRef = codes.document(code)
 
         val fields = mapOf<String, Any>(
-
             "requesterUid" to user.uid,
-
             "requesterName" to user.name
                 .trim()
                 .ifBlank { "Thành viên" }
@@ -217,8 +218,19 @@ class FirestoreGroupInviteRepository(
 
         db.runTransaction { tx ->
 
+            val doc = tx.get(docRef)
+            require(doc.exists()) {
+                "Mã mời không tồn tại hoặc đã bị hủy"
+            }
+
+            val createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+            if (System.currentTimeMillis() - createdAt >= 600_000L) {
+                tx.delete(docRef)
+                throw IllegalArgumentException("Mã mời đã hết hạn")
+            }
+
             tx.update(
-                codes.document(code),
+                docRef,
                 fields
             )
 
