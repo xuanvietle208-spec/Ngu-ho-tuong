@@ -186,7 +186,7 @@ fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-/** Chân trang: dòng mời đăng ký (14sp, "Đăng ký" xanh đậm) và dòng ghi chú nhỏ mờ 85% phía dưới. */
+/** Chân trang: dòng mời đăng ký (14sp, "Đăng ký" xanh đậm). Không có dòng ghi chú đồng bộ vì app chỉ hỗ trợ sao lưu thủ công. */
 @Composable
 fun LoginFooter(onRegister: () -> Unit, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
@@ -202,9 +202,5 @@ fun LoginFooter(onRegister: () -> Unit, modifier: Modifier = Modifier) {
                 modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onRegister).padding(horizontal = 6.dp, vertical = 8.dp),
             )
         }
-        Text(
-            "Dữ liệu chi tiêu được đồng bộ theo tài khoản của bạn",
-            style = AppType.label, color = c.textMuted, textAlign = TextAlign.Center, modifier = Modifier.alpha(0.85f),
-        )
     }
 }
