@@ -51,6 +51,13 @@ val IntroHeroSpec = HeroSpec(
     coins = listOf(Triple(217f, 57f, 11f), Triple(32f, 157f, 13f), Triple(241f, 263f, 24f)),
 )
 
+/** Bố cục gọn cho màn tạo tài khoản: hero thấp 170, nhóm nhân vật nhỏ 0,62 để chừa chỗ cho bốn ô nhập. */
+val RegisterHeroSpec = HeroSpec(
+    height = 170f, k = 0.62f, cy = 76f,
+    sparkles = listOf(Triple(78f, 40f, 8f), Triple(192f, 92f, 6.5f)),
+    coins = listOf(Triple(46f, 70f, 15f), Triple(214f, 38f, 11f), Triple(222f, 96f, 8.5f)),
+)
+
 /**
  * Phần đầu màn đăng nhập theo thiết kế Figma (khung 270 × 238,5, tỉ lệ 360 × 318 dp).
  * Mọi kích thước đo theo "đơn vị thiết kế" u = chiều rộng / 270 để co giãn theo màn hình.
