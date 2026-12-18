@@ -166,7 +166,6 @@ fun MainScreen() {
             }
             val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
             when (nav.tab) {
-                0 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, label = "Thêm giao dịch")
                 2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
                 3 -> AppFab({ nav.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
             }
