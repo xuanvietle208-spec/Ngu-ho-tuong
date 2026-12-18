@@ -58,7 +58,11 @@ import com.example.myapp.ui.theme.AppType
 
 /** Tiêu đề giữa trang: "Chào bạn trở lại" đậm 25sp và dòng phụ 13sp (18,75 / 9,75 của thiết kế ×4/3). */
 @Composable
-fun LoginTitle(modifier: Modifier = Modifier) {
+fun LoginTitle(
+    modifier: Modifier = Modifier,
+    title: String = "Chào bạn trở lại",
+    subtitle: String = "Đăng nhập để tiếp tục",
+) {
     val c = AppTheme.colors
     Column(
         modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -66,12 +70,12 @@ fun LoginTitle(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
-            "Chào bạn trở lại",
+            title,
             style = AppType.headline.copy(fontSize = 25.sp, lineHeight = 33.sp),
             color = c.text, textAlign = TextAlign.Center,
         )
         Text(
-            "Đăng nhập để tiếp tục",
+            subtitle,
             style = AppType.body.copy(fontSize = 13.sp, lineHeight = 18.sp),
             color = c.textMuted, textAlign = TextAlign.Center,
         )
@@ -188,7 +192,12 @@ fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 
 /** Chân trang: dòng mời đăng ký (14sp, "Đăng ký" xanh đậm). Không có dòng ghi chú đồng bộ vì app chỉ hỗ trợ sao lưu thủ công. */
 @Composable
-fun LoginFooter(onRegister: () -> Unit, modifier: Modifier = Modifier) {
+fun LoginFooter(
+    onRegister: () -> Unit,
+    modifier: Modifier = Modifier,
+    prompt: String = "Chưa có tài khoản? ",
+    action: String = "Đăng ký",
+) {
     val c = AppTheme.colors
     Column(
         modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 24.dp, bottom = 18.dp),
@@ -196,9 +205,9 @@ fun LoginFooter(onRegister: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Chưa có tài khoản? ", style = AppType.body, color = c.textMuted, modifier = Modifier.weight(1f, fill = false))
+            Text(prompt, style = AppType.body, color = c.textMuted, modifier = Modifier.weight(1f, fill = false))
             Text(
-                "Đăng ký", style = AppType.labelLarge.copy(fontWeight = FontWeight.Bold), color = c.primary, softWrap = false,
+                action, style = AppType.labelLarge.copy(fontWeight = FontWeight.Bold), color = c.primary, softWrap = false,
                 modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onRegister).padding(horizontal = 6.dp, vertical = 8.dp),
             )
         }
