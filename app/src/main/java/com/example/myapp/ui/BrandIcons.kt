@@ -113,8 +113,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
@@ -229,13 +227,13 @@ private val SHAPES: Map<String, List<P>> = mapOf(
     ), // Ví điện tử
     "category" to listOf(
         P(K.Line, "M5 10a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z"),
-        P(K.Accent, "M22 4.5l5.5 9.5h-11z"),
+        P(K.Dot, "M22 4.5l5.5 9.5h-11z"),
         P(K.Line, "M7.5 18h5.0a2.5 2.5 0 0 1 2.5 2.5v5.0a2.5 2.5 0 0 1 -2.5 2.5h-5.0a2.5 2.5 0 0 1 -2.5 -2.5v-5.0a2.5 2.5 0 0 1 2.5 -2.5z"),
         P(K.Shift, "M17 23a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z"),
         P(K.Line, "M17 23a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z"),
     ), // Danh mục
     "savings" to listOf(
-        P(K.Accent, "M14.4 4.6a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0z"),
+        P(K.Dot, "M14.4 4.6a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0z"),
         P(K.Shift, "M6.5 17c0-4.7 4.2-7.5 9.5-7.5s9.5 2.8 9.5 7.5c0 2.4-1.1 4.3-2.9 5.7V25h-3v-1.8h-7.2V25H9.4v-2.3c-1.8-1.4-2.9-3.3-2.9-5.7z"),
         P(K.Line, "M6 17c0-5 4.5-8 10-8s10 3 10 8c0 2.5-1.2 4.5-3 6v3h-3.5v-2h-7v2H9v-3c-1.8-1.5-3-3.5-3-6z"),
         P(K.Line, "M13 13h5"),
@@ -256,7 +254,7 @@ private val SHAPES: Map<String, List<P>> = mapOf(
     "dark_mode" to listOf(
         P(K.Shift, "M19.5 5.5a10.5 10.5 0 1 0 8 14.5 8.6 8.6 0 0 1-8-14.5z"),
         P(K.Line, "M19.5 5a11 11 0 1 0 8.5 15 9 9 0 0 1-8.5-15z"),
-        P(K.Accent, "M25 4l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"),
+        P(K.Dot, "M25 4l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"),
     ), // Giao diện tối
     "fingerprint" to listOf(
         P(K.Line, "M7 20c.8-2.3.8-5 .8-7a8.2 8.2 0 0 1 16.4 0v3"),
@@ -332,11 +330,11 @@ private val SHAPES: Map<String, List<P>> = mapOf(
     "visibility" to listOf(
         P(K.Shift, "M4 16c3-5.5 7-8.5 12-8.5s9 3 12 8.5c-3 5.5-7 8.5-12 8.5S7 21.5 4 16z"),
         P(K.Line, "M4 16c3-5.5 7-8.5 12-8.5s9 3 12 8.5c-3 5.5-7 8.5-12 8.5S7 21.5 4 16z"),
-        P(K.Accent, "M12.2 16a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0z"),
+        P(K.Dot, "M12.2 16a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0z"),
     ), // Hiện
     "visibility_off" to listOf(
         P(K.Line, "M4 16c3-5.5 7-8.5 12-8.5s9 3 12 8.5c-3 5.5-7 8.5-12 8.5S7 21.5 4 16z"),
-        P(K.Accent, "M12.4 16a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0z"),
+        P(K.Dot, "M12.4 16a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0z"),
         P(K.AccentLine, "M6 5l20 22"),
     ), // Ẩn
     "add" to listOf(
@@ -568,7 +566,7 @@ private val SHAPES: Map<String, List<P>> = mapOf(
     "sports_soccer" to listOf(
         P(K.Shift, "M4 16a12 12 0 1 0 24 0a12 12 0 1 0 -24 0z"),
         P(K.Line, "M4 16a12 12 0 1 0 24 0a12 12 0 1 0 -24 0z"),
-        P(K.Accent, "M16 10.5l4.7 3.4-1.8 5.5h-5.8l-1.8-5.5z"),
+        P(K.Dot, "M16 10.5l4.7 3.4-1.8 5.5h-5.8l-1.8-5.5z"),
         P(K.AccentLine, "M16 10.5V4.5M20.7 13.9l5.4-1.8M18.9 19.4l3.4 4.7M13.1 19.4l-3.4 4.7M11.3 13.9L5.9 12.1"),
     ), // Bóng đá
     "sports_basketball" to listOf(
@@ -610,8 +608,8 @@ private val SHAPES: Map<String, List<P>> = mapOf(
     "music_note" to listOf(
         P(K.Line, "M12 22V7l13-3v15"),
         P(K.Shift, "M4.9 23a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0z"),
-        P(K.Accent, "M4.9 23a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0z"),
-        P(K.Accent, "M17.9 20a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0z"),
+        P(K.Dot, "M4.9 23a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0z"),
+        P(K.Dot, "M17.9 20a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0z"),
     ), // Âm nhạc
     "smartphone" to listOf(
         P(K.Shift, "M12 3h8a4 4 0 0 1 4 4v18a4 4 0 0 1 -4 4h-8a4 4 0 0 1 -4 -4v-18a4 4 0 0 1 4 -4z"),
@@ -658,10 +656,10 @@ private val SHAPES: Map<String, List<P>> = mapOf(
         P(K.Line, "M8 25l6 2h7.5L29 22"),
     ), // Từ thiện
     "pets" to listOf(
-        P(K.Accent, "M5.7 13a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z"),
-        P(K.Accent, "M11.2 8a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z"),
-        P(K.Accent, "M17.7 8a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z"),
-        P(K.Accent, "M23.2 13a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z"),
+        P(K.Dot, "M5.7 13a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z"),
+        P(K.Dot, "M11.2 8a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z"),
+        P(K.Dot, "M17.7 8a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z"),
+        P(K.Dot, "M23.2 13a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z"),
         P(K.Shift, "M16 15c-4 0-7.5 5-7.5 8.2 0 2.3 1.8 3.5 4 3.5 1.4 0 2.4-.7 3.5-.7s2.1.7 3.5.7c2.2 0 4-1.2 4-3.5C23.5 20 20 15 16 15z"),
         P(K.Line, "M16 15c-4 0-7.5 5-7.5 8.2 0 2.3 1.8 3.5 4 3.5 1.4 0 2.4-.7 3.5-.7s2.1.7 3.5.7c2.2 0 4-1.2 4-3.5C23.5 20 20 15 16 15z"),
     ), // Thú cưng
@@ -773,8 +771,8 @@ fun brandKeyOf(icon: ImageVector): String? = when (icon) {
 }
 
 /**
- * Icon nét bản C trên lưới 32: nét xanh đậm, mảng nhấn màu primary, lớp nhạt lệch xuống phải.
- * Mọi màu lấy từ theme nên tự đổi theo chế độ sáng/tối.
+ * Icon nét phẳng trên lưới 32: chỉ còn nét, một màu duy nhất, không mảng tô đặc và không lớp màu lệch.
+ * Màu lấy từ theme nên tự đổi theo chế độ sáng/tối.
  */
 @Composable
 fun BrandIcon(key: String, size: Dp = 24.dp, tone: IconTone? = null, modifier: Modifier = Modifier) {
@@ -782,46 +780,29 @@ fun BrandIcon(key: String, size: Dp = 24.dp, tone: IconTone? = null, modifier: M
     val c = AppTheme.colors
     // Không chỉ định tông thì icon có ý nghĩa (xóa, thêm, thu, chi) tự lấy màu đỏ/xanh lá, còn lại xanh dương.
     val tone = tone ?: semanticTone(key) ?: IconTone.Brand
-    val ink: Color
-    val accent: Color
-    val shift: Color
-    val shifted: Boolean
-    when (tone) {
-        IconTone.Brand -> {
-            ink = c.onDeep; accent = c.primary
-            shift = lerp(c.primaryDeep, c.secondary, if (c.isDark) 0.25f else 0.45f); shifted = true
-        }
-        IconTone.Muted -> {
-            ink = c.textMuted; accent = c.textMuted.copy(alpha = 0.75f); shift = c.containerHigh; shifted = false
-        }
-        IconTone.OnHero -> {
-            ink = c.onHero; accent = c.onHero.copy(alpha = 0.8f); shift = c.onHero.copy(alpha = 0.22f); shifted = false
-        }
-        IconTone.Danger -> {
-            ink = c.expense; accent = c.expense
-            shift = lerp(c.errorContainer, c.expense, if (c.isDark) 0.35f else 0.25f); shifted = true
-        }
-        IconTone.Success -> {
-            ink = c.income; accent = c.income
-            shift = lerp(c.incomeContainer, c.income, if (c.isDark) 0.35f else 0.25f); shifted = true
-        }
+    // Icon phẳng: mỗi tông chỉ còn một màu nét duy nhất.
+    val ink = when (tone) {
+        IconTone.Brand -> c.primary
+        IconTone.Muted -> c.textMuted
+        IconTone.OnHero -> c.onHero
+        IconTone.Danger -> c.expense
+        IconTone.Success -> c.income
     }
     Canvas(modifier.size(size)) {
         scale(this.size.width / 32f, pivot = Offset.Zero) {
             val line = Stroke(2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             for (p in shapes) when (p.kind) {
-                K.Shift -> translate(if (shifted) 1.8f else 0f, if (shifted) 1.8f else 0f) { drawPath(p.path, shift) }
-                K.Line -> drawPath(p.path, ink, style = line)
+                // Lớp màu lệch và mảng tô đặc không vẽ nữa; dữ liệu hình vẫn giữ để còn quay lại bản cũ được.
+                K.Shift, K.Accent -> Unit
+                K.Line, K.AccentLine -> drawPath(p.path, ink, style = line)
                 K.Thick -> drawPath(p.path, ink, style = Stroke(4.6f, cap = StrokeCap.Round))
-                K.AccentLine -> drawPath(p.path, accent, style = line)
-                K.Accent -> drawPath(p.path, accent)
                 K.Dot -> drawPath(p.path, ink)
             }
         }
     }
 }
 
-/** Ô tròn chứa icon bản C (icon chiếm 56% ô); nền đỏ/xanh lá nhạt cho icon có ý nghĩa, còn lại primaryDeep. */
+/** Ô tròn chứa icon (icon chiếm 56% ô); nền đỏ/xanh lá nhạt cho icon có ý nghĩa, còn lại primaryDeep. */
 @Composable
 fun IconTile(key: String, size: Dp = 40.dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size).clip(CircleShape).background(iconContainer(key)), contentAlignment = Alignment.Center) {
