@@ -32,10 +32,12 @@ fun Icon(
         key == null -> null
         tint == c.expense -> IconTone.Danger
         tint == c.income -> IconTone.Success
-        // Màu xanh mặc định: để BrandIcon tự đổi sang đỏ/xanh lá nếu icon mang ý nghĩa (xóa, thêm, thu, chi).
-        tint == Color.Unspecified || tint == c.primary || tint == c.onDeep || tint == c.text || tint == c.secondary -> semanticTone(key) ?: IconTone.Brand
+        // Trên nền màu đậm (trắng) và chữ phụ (xám) giữ nguyên tông để icon vẫn dễ nhìn.
         tint == c.onHero || tint.luminance() > 0.92f -> IconTone.OnHero
         tint == c.textMuted || tint == c.outlineStrong -> IconTone.Muted
+        // Còn lại, icon mang ý nghĩa (xóa, thêm, thu, chi) luôn đỏ/xanh lá, kể cả khi màu mặc định là màu chữ.
+        semanticTone(key) != null -> semanticTone(key)
+        tint == Color.Unspecified || tint == c.primary || tint == c.onDeep || tint == c.text || tint == c.secondary -> IconTone.Brand
         else -> null
     }
     if (key != null && tone != null) {
