@@ -60,6 +60,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import com.example.myapp.R
 import com.example.myapp.ui.navigation.LocalNav
@@ -190,37 +195,82 @@ private fun LoginFormBody(vm: LoginViewModel) {
     }
 }
 
+/**
+ * Màn tạo tài khoản (hướng A): phần đầu xanh có tiêu đề, thẻ form trắng nổi đè lên mép dưới,
+ * ô nhập chia hai nhóm, mật khẩu có nhãn điều kiện, chân trang mời đăng nhập.
+ */
 @Composable
 fun RegisterScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { RegisterViewModel(auth) }
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        TopBar("Tạo tài khoản", onBack = { nav.pop() })
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text("Chỉ mất một phút. Bạn có thể dùng ngay cả khi chưa xác minh email.", style = AppType.body, color = c.textMuted)
-            AppField("Họ và tên", vm.name, { vm.name = it }, placeholder = "Nguyễn Văn An", error = vm.nameError)
-            AppField("Email", vm.email, vm::onEmail, placeholder = "ten@email.com", keyboardType = KeyboardType.Email,
-                error = vm.emailError)
-            AppField("Mật khẩu", vm.password, { vm.password = it }, password = true, placeholder = "Tối thiểu 8 ký tự",
-                error = vm.passwordError)
-            AppField("Nhập lại mật khẩu", vm.confirm, { vm.confirm = it }, password = true, placeholder = "Nhập lại mật khẩu",
-                error = vm.confirmError)
-            Row(Modifier.clickable { vm.agree = !vm.agree }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                Box(
-                    Modifier.size(24.dp).padding(3.dp).clip(RoundedCornerShape(2.dp)).background(if (vm.agree) c.primary else Color.Transparent).then(if (vm.agree) Modifier else Modifier.border(2.dp, c.textMuted, RoundedCornerShape(2.dp))),
-                    contentAlignment = Alignment.Center,
-                ) { if (vm.agree) Icon(Icons.Rounded.Check, "Đã đồng ý", tint = c.onPrimary, modifier = Modifier.size(16.dp)) }
-                Text("Tôi đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư", style = AppType.body, color = c.text)
+    // Về màn đăng nhập: quay lại nếu vừa đi từ đó, nếu không thì mở mới.
+    val toLogin = {
+        if (nav.stack.getOrNull(nav.stack.lastIndex - 1)?.route == Route.Login) nav.pop() else nav.push(Route.Login)
+    }
+    val back = if (nav.stack.size > 1) ({ nav.pop() }) else null
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).imePadding()) {
+        if (maxWidth > maxHeight) {
+            // Xoay ngang: phần đầu bên trái, thẻ form cuộn được bên phải.
+            Row(Modifier.fillMaxSize()) {
+                RegisterHero(back, Modifier.weight(1f).fillMaxHeight(), bottomSpace = 24.dp, fillHeight = true)
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    RegisterCard(vm, Modifier.padding(horizontal = 14.dp).padding(top = 14.dp))
+                    Spacer(Modifier.weight(1f))
+                    LoginFooter(onRegister = toLogin, prompt = "Đã có tài khoản? ", action = "Đăng nhập")
+                }
             }
-            if (vm.agreeError) Text("Bạn cần đồng ý điều khoản để tiếp tục", style = AppType.caption, color = c.expense)
+        } else {
+            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+                RegisterHero(back)
+                RegisterCard(vm, Modifier.padding(horizontal = 14.dp).pullUp(36.dp))
+                Spacer(Modifier.weight(1f))
+                LoginFooter(onRegister = toLogin, prompt = "Đã có tài khoản? ", action = "Đăng nhập")
+            }
         }
-        Column(Modifier.padding(20.dp)) {
-            AppButton(if (vm.busy) "Đang tạo…" else "Tạo tài khoản", { vm.register { nav.reset(Route.Main) } }, enabled = !vm.busy)
-        }
+    }
+}
+
+/** Kéo phần tử lên `by` (đè lên phần phía trên) và bớt đúng chừng đó chiều cao để không để lại khoảng trống bên dưới. */
+private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val o = by.roundToPx()
+    layout(p.width, (p.height - o).coerceAtLeast(0)) { p.place(0, -o) }
+}
+
+/** Thẻ form trắng: nhóm "Thông tin của bạn", nhóm "Bảo mật", ô đồng ý điều khoản và nút tạo tài khoản. */
+@Composable
+private fun RegisterCard(vm: RegisterViewModel, modifier: Modifier = Modifier) {
+    val c = AppTheme.colors
+    val nav = LocalNav.current
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier.fillMaxWidth()
+            .shadow(18.dp, shape, ambientColor = Color.Transparent, spotColor = Color(0xFF14389F).copy(alpha = 0.3f))
+            .background(c.card, shape).padding(horizontal = 10.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        FormSection("Thông tin của bạn")
+        RegisterField("Họ và tên", vm.name, { vm.name = it }, "Nguyễn Văn An", R.drawable.login_ic_user, valid = vm.nameOk, error = vm.nameError)
+        RegisterField(
+            "Email", vm.email, vm::onEmail, "ten@email.com", R.drawable.login_ic_mail,
+            valid = vm.emailOk, error = vm.emailError, keyboardType = KeyboardType.Email,
+        )
+        FormSection("Bảo mật", Modifier.padding(top = 6.dp))
+        RegisterField(
+            "Mật khẩu", vm.password, { vm.password = it }, "Tối thiểu 8 ký tự", R.drawable.login_ic_lock,
+            valid = vm.passwordRules.all { it }, error = vm.passwordError, password = true,
+        )
+        if (vm.password.isNotEmpty() || vm.passwordError != null) PasswordRules(vm.passwordRules)
+        RegisterField(
+            "Nhập lại mật khẩu", vm.confirm, { vm.confirm = it }, "Nhập lại mật khẩu", R.drawable.login_ic_lock,
+            valid = vm.confirmOk, error = vm.confirmError, password = true,
+        )
+        TermsCheck(vm.agree, { vm.agree = it }, vm.agreeError, Modifier.padding(top = 2.dp))
+        LoginButton(
+            if (vm.busy) "Đang tạo…" else "Tạo tài khoản", { vm.register { nav.reset(Route.Main) } },
+            Modifier.padding(horizontal = 4.dp).padding(top = 4.dp), enabled = !vm.busy,
+        )
     }
 }
 
