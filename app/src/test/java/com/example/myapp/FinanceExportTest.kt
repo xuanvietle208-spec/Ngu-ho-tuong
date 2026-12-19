@@ -47,4 +47,31 @@ class FinanceExportTest {
         assertTrue(csv.contains("Tổng chi,"))
         assertTrue(csv.contains("Chênh lệch,"))
     }
+
+    @Test fun negativeNetAmountPreservesMinusSign() {
+        val expenseOnly = FinanceExport.buildReport(
+            data = data,
+            filterType = TxType.EXPENSE,
+        )
+        assertTrue(expenseOnly.netAmount < 0L)
+        assertTrue(FinanceExport.formatNetAmount(expenseOnly.netAmount).startsWith("-"))
+        val csv = FinanceExport.toCsv(expenseOnly)
+        assertTrue(csv.contains("Chênh lệch,-"))
+    }
+
+    @Test fun toCsvSanitizesFormulaCharactersInTextFields() {
+        val dangerous = data
+            .addTxn("=SUM(A1:A5)", 10_000L, TxType.EXPENSE, "food", "cash", day = 20261207)
+            .addTxn("+cmd", 20_000L, TxType.EXPENSE, "food", "cash", day = 20261207)
+            .addTxn("-hack", 30_000L, TxType.EXPENSE, "food", "cash", day = 20261207)
+            .addTxn("@import", 40_000L, TxType.EXPENSE, "food", "cash", day = 20261207)
+        val report = FinanceExport.buildReport(dangerous, title = "=Báo cáo")
+        val csv = FinanceExport.toCsv(report)
+
+        assertTrue(csv.contains("'=Báo cáo"))
+        assertTrue(csv.contains("'=SUM(A1:A5)"))
+        assertTrue(csv.contains("'+cmd"))
+        assertTrue(csv.contains("'-hack"))
+        assertTrue(csv.contains("'@import"))
+    }
 }

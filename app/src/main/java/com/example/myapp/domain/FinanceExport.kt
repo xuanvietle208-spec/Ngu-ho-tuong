@@ -85,10 +85,13 @@ object FinanceExport {
         )
     }
 
+    fun formatNetAmount(amount: Long): String =
+        if (amount < 0) "-${(-amount).vnd()}" else amount.vnd()
+
     // Xuất nội dung CSV chuẩn UTF-8 BOM để mở trực tiếp bằng Excel không lỗi tiếng Việt
     fun toCsv(report: ExportReport): String = buildString {
         append('\uFEFF')
-        appendLine(csvLine(listOf(report.title)))
+        appendLine(csvLine(listOf(sanitizeFormula(report.title))))
         appendLine(csvLine(listOf("Ngày xuất", report.generatedDateText)))
         appendLine()
         appendLine(csvLine(listOf("STT", "Ngày", "Nội dung", "Loại", "Danh mục", "Ví", "Số tiền (VNĐ)")))
@@ -100,10 +103,10 @@ object FinanceExport {
                     listOf(
                         (index + 1).toString(),
                         row.dateText,
-                        row.title,
-                        row.typeLabel,
-                        row.categoryName,
-                        row.walletName,
+                        sanitizeFormula(row.title),
+                        sanitizeFormula(row.typeLabel),
+                        sanitizeFormula(row.categoryName),
+                        sanitizeFormula(row.walletName),
                         signedAmount.toString(),
                     )
                 )
@@ -113,7 +116,16 @@ object FinanceExport {
         appendLine()
         appendLine(csvLine(listOf("Tổng thu", report.totalIncome.vnd())))
         appendLine(csvLine(listOf("Tổng chi", report.totalExpense.vnd())))
-        appendLine(csvLine(listOf("Chênh lệch", report.netAmount.vnd())))
+        appendLine(csvLine(listOf("Chênh lệch", formatNetAmount(report.netAmount))))
+    }
+
+    private fun sanitizeFormula(text: String): String {
+        if (text.isEmpty()) return text
+        return if (text[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$text"
+        } else {
+            text
+        }
     }
 
     private fun csvLine(cells: List<String>): String =

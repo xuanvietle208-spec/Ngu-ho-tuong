@@ -15,7 +15,10 @@ import com.example.myapp.data.Txn
 import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.FinanceDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.myapp.domain.DateRange
 import com.example.myapp.domain.ReportDateUtils
 import com.example.myapp.domain.ReportPeriod
@@ -115,6 +118,11 @@ class ReportViewModel(
         return source.forRange(range)
     }
 
+    var pendingSaveReport by mutableStateOf<Pair<ExportReport, ExportFormat>?>(null)
+        private set
+    var exporting by mutableStateOf(false)
+        private set
+
     fun buildExportReport(
         source: FinanceData,
         filterType: TxType?,
@@ -128,6 +136,64 @@ class ReportViewModel(
         toDate = if (allTime) null else range.endDate,
         title = title,
     )
+
+    fun prepareSaveExport(report: ExportReport, format: ExportFormat) {
+        pendingSaveReport = report to format
+    }
+
+    fun clearPendingSave() {
+        pendingSaveReport = null
+    }
+
+    fun exportToCacheAsync(
+        report: ExportReport,
+        format: ExportFormat,
+        onSuccess: (java.io.File) -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        if (exporting) return
+        exporting = true
+        viewModelScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    exportToCache(report, format)
+                }
+                onSuccess(file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                onError(t)
+            } finally {
+                exporting = false
+            }
+        }
+    }
+
+    fun savePendingToStream(
+        openStream: () -> java.io.OutputStream?,
+        onSuccess: () -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        val pending = pendingSaveReport ?: return
+        pendingSaveReport = null
+        exporting = true
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    openStream()?.use { out ->
+                        exportToStream(pending.first, pending.second, out)
+                    } ?: error("Không mở được tệp để ghi")
+                }
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                onError(t)
+            } finally {
+                exporting = false
+            }
+        }
+    }
 
     fun exportToCache(report: ExportReport, format: ExportFormat): java.io.File =
         requireNotNull(exporter) { "Chưa khởi tạo bộ xuất file" }.exportToCache(report, format)

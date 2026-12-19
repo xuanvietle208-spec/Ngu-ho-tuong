@@ -113,7 +113,7 @@ class AndroidFinanceExporter(
         canvas.drawText("Ngày xuất: ${report.generatedDateText} · Tổng số giao dịch: ${report.rows.size}", margin, y, subtitlePaint)
         y += 16f
         canvas.drawText(
-            "Tổng thu: ${report.totalIncome.vnd()}   |   Tổng chi: ${report.totalExpense.vnd()}   |   Chênh lệch: ${report.netAmount.vnd()}",
+            "Tổng thu: ${report.totalIncome.vnd()}   |   Tổng chi: ${report.totalExpense.vnd()}   |   Chênh lệch: ${FinanceExport.formatNetAmount(report.netAmount)}",
             margin,
             y,
             summaryPaint,
