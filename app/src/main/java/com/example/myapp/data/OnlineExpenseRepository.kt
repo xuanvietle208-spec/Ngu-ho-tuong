@@ -326,6 +326,126 @@ class OnlineExpenseRepository(
         }.await()
     }
 
+    // Chủ nhóm đổi tên nhóm
+    suspend fun renameGroup(
+        group: SharedGroup,
+        uid: String,
+        name: String
+    ) {
+        val clean = name.trim()
+
+        require(group.isOwner(uid)) {
+            "Chỉ chủ nhóm được đổi tên nhóm"
+        }
+
+        require(clean.length in 1..100) {
+            "Tên nhóm cần từ 1 đến 100 ký tự"
+        }
+
+        val ref = groupRef(group.id)
+
+        db.runTransaction { tx ->
+            tx.update(ref, "name", clean)
+
+            Unit
+
+        }.await()
+    }
+
+    // Chủ nhóm mời một thành viên ra. Người đó vẫn nằm trong sổ (ledgerUids)
+    // để lịch sử khoản chi và công nợ cũ còn đọc được, giống khi tự rời nhóm.
+    suspend fun removeMember(
+        group: SharedGroup,
+        uid: String,
+        target: String
+    ) {
+        require(group.isOwner(uid)) {
+            "Chỉ chủ nhóm được mời thành viên ra"
+        }
+
+        require(target != group.ownerUid && group.isMember(target)) {
+            "Không thể mời người này ra khỏi nhóm"
+        }
+
+        val ref = groupRef(group.id)
+
+        db.runTransaction { tx ->
+            val data = requireNotNull(
+                tx.get(ref).data
+            )
+            require(SharedGroup.fromDocument(group.id, data) == group) {
+                "Nhóm vừa thay đổi. Hãy kiểm tra lại."
+            }
+
+            tx.update(
+                ref,
+                mapOf<String, Any>(
+                    "ledgerUids" to group.accountingOrder,
+                    "memberUids" to (group.memberUids - target)
+                )
+            )
+
+            Unit
+
+        }.await()
+    }
+
+    // Chủ nhóm xóa hẳn nhóm: khoản chi, thanh toán, tên hiển thị, mã mời rồi
+    // tới tài liệu nhóm. Tài liệu nhóm bị xóa sau cùng vì Rules cần đọc nó để
+    // biết ai là chủ nhóm khi xóa các tài liệu con.
+    suspend fun deleteGroup(
+        group: SharedGroup,
+        uid: String
+    ) {
+        require(group.isOwner(uid)) {
+            "Chỉ chủ nhóm được xóa nhóm"
+        }
+
+        val ref = groupRef(group.id)
+
+        val children = listOf("expenses", "payments", "names").flatMap { name ->
+            ref.collection(name)
+                .get(Source.SERVER)
+                .await()
+                .documents
+                .map { it.reference }
+        }
+
+        val invites = db.collection("groupInvites")
+            .whereEqualTo("ownerUid", uid)
+            .whereEqualTo("groupId", group.id)
+            .get(Source.SERVER)
+            .await()
+            .documents
+            .map { it.reference }
+
+        // Mỗi lần ghi tối đa 500 thao tác; chừa chỗ cho tài liệu nhóm ở lượt cuối.
+        val chunks = (children + invites).chunked(400)
+
+        for (chunk in chunks) {
+            db.runBatch { batch ->
+                chunk.forEach(batch::delete)
+            }.await()
+        }
+
+        db.runTransaction { tx ->
+            val data = requireNotNull(
+                tx.get(ref).data
+            ) {
+                "Nhóm không còn tồn tại"
+            }
+
+            require(SharedGroup.fromDocument(group.id, data).isOwner(uid)) {
+                "Chỉ chủ nhóm được xóa nhóm"
+            }
+
+            tx.delete(ref)
+
+            Unit
+
+        }.await()
+    }
+
     suspend fun leave(
         group: SharedGroup,
         uid: String
