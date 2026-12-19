@@ -35,7 +35,6 @@ import com.example.myapp.ui.screens.ForgotScreen
 import com.example.myapp.ui.screens.GroupDetailScreen
 import com.example.myapp.ui.screens.IntroScreen
 import com.example.myapp.ui.screens.JoinGroupScreen
-import com.example.myapp.ui.screens.LockScreen
 import com.example.myapp.ui.screens.LoginScreen
 import com.example.myapp.ui.screens.MainScreen
 import com.example.myapp.ui.screens.PlanScreen
@@ -105,7 +104,6 @@ fun App(nav: NavViewModel) {
                             Route.Categories -> CategoriesScreen()
                             Route.Security -> SecurityScreen()
                             Route.Backup -> BackupScreen()
-                            Route.Lock -> LockScreen()
                             Route.JoinGroup -> JoinGroupScreen()
                             Route.AddGroup -> AddGroupScreen()
                             is Route.OnlineGroupDetail -> OnlineGroupDetailScreen(r.id)

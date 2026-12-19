@@ -18,7 +18,6 @@ import com.example.myapp.ui.viewmodel.appViewModel
 import com.example.myapp.ui.icon
 import com.example.myapp.ui.viewmodel.PlanViewModel
 import com.example.myapp.ui.viewmodel.CategoriesViewModel
-import com.example.myapp.ui.viewmodel.SecurityViewModel
 import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.SmallButton
 import androidx.compose.material.icons.rounded.Info
@@ -73,14 +72,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.ui.draw.clip
 import com.example.myapp.ui.AppIconButton
 import com.example.myapp.ui.CATEGORY_ICON_OPTIONS
-
-@Composable
-private fun SwitchRow(checked: Boolean, onChange: (Boolean) -> Unit) {
-    val c = AppTheme.colors
-    Switch(
-        checked = checked, onCheckedChange = onChange,
-    )
-}
 
 // ---------------- S16 Kế hoạch ----------------
 @Composable
@@ -705,34 +696,31 @@ fun CategoriesScreen() {
 fun SecurityScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    val vm = appViewModel { SecurityViewModel(settings) }
-    val settings by vm.settings.collectAsStateWithLifecycle()
+    val lock = com.example.myapp.LocalAppLock.current
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Bảo mật", onBack = { nav.pop() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.size(56.dp).clip(CircleShape).background(c.card), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Lock, null, tint = c.primary)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Khóa ứng dụng", style = AppType.labelLarge, color = c.onHero)
-                        Text(if (settings.pinEnabled) "Đang bật" else "Đang tắt", style = AppType.titleScreen, color = c.onHero)
-                        Text(
-                            when { !settings.pinEnabled -> "Ai cầm máy cũng mở được app"; settings.biometricEnabled -> "Mã PIN hoặc vân tay"; else -> "Chỉ dùng mã PIN" },
-                            style = AppType.body, color = c.onHero,
-                        )
-                    }
-                }
-            }
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             AppCard(padding = 0.dp) {
-                ListRow(Icons.Rounded.Lock, "Khóa ứng dụng bằng mã PIN", "Hỏi mã PIN mỗi khi mở ứng dụng", Tone.Info) { SwitchRow(settings.pinEnabled) { vm.setPin(it) } }
-                ListRow(Icons.Rounded.Fingerprint, "Mở khóa bằng vân tay", if (settings.pinEnabled) "Dùng sinh trắc học thay cho PIN" else "Bật mã PIN trước", Tone.Info) {
-                    SwitchRow(settings.biometricEnabled) { vm.setBiometric(it) }
+                ListRow(Icons.Rounded.Lock, "Khóa ứng dụng", "Dùng mã PIN, hình vẽ hoặc mật khẩu của thiết bị", Tone.Info) {
+                    Switch(lock.enabled, { lock.configure(it, false) }, enabled = !lock.busy)
+                }
+                if (lock.supportsBiometric) {
+                    ListRow(Icons.Rounded.Fingerprint, "Mở bằng sinh trắc học", "Dùng vân tay hoặc khuôn mặt đã đăng ký trên máy", Tone.Info) {
+                        Switch(lock.biometric, { lock.configure(true, it) }, enabled = lock.enabled && !lock.busy)
+                    }
                 }
             }
-            AppButton("Xem thử màn hình mở khóa", { nav.push(Route.Lock) }, style = BtnStyle.Secondary, icon = Icons.Rounded.Lock)
-            Text("Dữ liệu tài chính được lưu trên thiết bị và chỉ đồng bộ khi bạn đã đăng nhập.", style = AppType.body, color = c.textMuted)
+            lock.message?.let { Text(it, style = AppType.body, color = c.expense) }
+            Text(
+                "Áp dụng cho mọi tài khoản trên thiết bị này. Khi bật, ứng dụng sẽ khóa mỗi lần bạn chuyển sang ứng dụng khác hoặc tắt màn hình.",
+                style = AppType.body, color = c.textMuted,
+            )
+            if (lock.enabled) {
+                AppButton("Khóa ngay", { lock.lock() }, enabled = !lock.busy, icon = Icons.Rounded.Lock)
+            }
         }
     }
 }

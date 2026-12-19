@@ -26,8 +26,21 @@ class MainActivity : ComponentActivity() {
     }
     private val nav: NavViewModel by viewModels()
 
+    private val appLock = AppLock(this)
+
+    override fun onStop() {
+        if (!isChangingConfigurations) appLock.lock()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        appLock.dispose()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appLock.initialize()
         enableEdgeToEdge()
         nav.start(if (appViewModel.signedIn) Route.Main else Route.Intro)
         setContent {
@@ -39,7 +52,13 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             MyAppTheme(darkTheme = dark) {
-                if (appViewModel.ready) App(nav)
+                if (appLock.locked) {
+                    UnlockScreen(appLock)
+                } else if (appViewModel.ready) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalAppLock provides appLock) {
+                        App(nav)
+                    }
+                }
             }
         }
     }

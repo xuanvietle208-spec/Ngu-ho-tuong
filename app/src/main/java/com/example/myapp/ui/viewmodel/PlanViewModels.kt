@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.example.myapp.data.FinanceRepository
-import com.example.myapp.data.SettingsRepository
 import com.example.myapp.data.TxType
 import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
@@ -566,12 +565,4 @@ class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() 
             deleteError = it.message ?: "Không thể xóa danh mục"
         }
     }
-}
-
-class SecurityViewModel(private val settingsRepo: SettingsRepository) : ViewModel() {
-    val settings = settingsRepo.settings
-
-    fun setPin(on: Boolean) = settingsRepo.update { it.copy(pinEnabled = on, biometricEnabled = on && it.biometricEnabled) }
-
-    fun setBiometric(on: Boolean) = settingsRepo.update { if (it.pinEnabled) it.copy(biometricEnabled = on) else it }
 }

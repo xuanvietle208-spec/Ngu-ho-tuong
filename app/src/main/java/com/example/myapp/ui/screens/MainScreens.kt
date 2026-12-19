@@ -958,6 +958,7 @@ fun TransactionsScreen() {
 fun AccountScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
+    val lock = com.example.myapp.LocalAppLock.current
     val vm = appViewModel { AccountViewModel(finance, auth, settings) }
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()
@@ -996,7 +997,7 @@ fun AccountScreen() {
                 ListRow(Icons.Rounded.DarkMode, "Giao diện tối", if (settings.darkMode == null) "Theo hệ thống" else if (dark) "Đang bật" else "Đang tắt", Tone.Info, { vm.setDarkMode(!dark) }) {
                     Switch(checked = dark, onCheckedChange = { vm.setDarkMode(it) })
                 }
-                ListRow(Icons.Rounded.Lock, "Bảo mật", if (settings.pinEnabled) "Đã bật mã PIN" else "Chưa bật mã PIN", Tone.Info, { nav.push(Route.Security) }, chev)
+                ListRow(Icons.Rounded.Lock, "Bảo mật", if (lock.enabled) "Đã bật khóa ứng dụng" else "Chưa bật khóa ứng dụng", Tone.Info, { nav.push(Route.Security) }, chev)
             }
             Spacer(Modifier.height(8.dp))
 

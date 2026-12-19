@@ -28,7 +28,6 @@ sealed interface Route {
     data object Categories : Route
     data object Security : Route
     data object Backup : Route
-    data object Lock : Route
     data object JoinGroup : Route
     data object AddGroup : Route
 

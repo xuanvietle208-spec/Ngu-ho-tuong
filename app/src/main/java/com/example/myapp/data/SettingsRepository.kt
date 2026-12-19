@@ -7,8 +7,6 @@ import kotlinx.coroutines.flow.update
 data class Settings(
     val hideBalance: Boolean = false,
     val darkMode: Boolean? = null, // null = theo hệ thống
-    val pinEnabled: Boolean = false,
-    val biometricEnabled: Boolean = false,
 )
 
 /** Cài đặt trong phiên chạy của ứng dụng. */
