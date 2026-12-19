@@ -103,6 +103,16 @@ import com.example.myapp.data.canLeave
 import com.example.myapp.data.canRemove
 import com.example.myapp.data.fits
 import com.example.myapp.data.allows
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.width
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -114,6 +124,74 @@ private fun MemberAvatar(name: String, index: Int) {
     val (bg, fg) = pastelFor(name)
     Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Text(name.first().uppercase(), style = AppType.titleCard, color = fg)
+    }
+}
+
+/** Nút viên thuốc nền trắng, icon và chữ xanh, dùng cho hai việc chính ở màn Nhóm. */
+@Composable
+private fun GroupAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = AppTheme.colors
+    Row(
+        modifier.heightIn(min = 48.dp).clip(CircleShape).background(c.card).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = c.primary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = AppType.labelLarge, color = c.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Thẻ một nhóm: icon phẳng, tên, dòng phụ, mũi tên; hàng dưới tùy loại nhóm. */
+@Composable
+private fun GroupCard(name: String, subtitle: String, onClick: () -> Unit, footer: @Composable RowScope.() -> Unit) {
+    val c = AppTheme.colors
+    AppCard(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.Groups, null, tint = c.primary, modifier = Modifier.size(28.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = AppType.titleCard, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = AppType.body, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = footer)
+    }
+}
+
+/** Ô số liệu nền trắng, chỉ số tiền mang màu. */
+@Composable
+private fun GroupStat(label: String, value: String, color: Color, modifier: Modifier) {
+    val c = AppTheme.colors
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(c.card).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(label, style = AppType.caption, color = c.textMuted, maxLines = 1)
+        Text(value, style = AppType.bodyBold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Dòng thông báo trạng thái: nền xanh nhạt, hoặc nền đỏ nhạt khi là lỗi. */
+@Composable
+private fun Notice(text: String, error: Boolean = false, icon: ImageVector = Icons.Rounded.Info) {
+    val c = AppTheme.colors
+    val (bg, fg) = if (error) c.errorContainer to c.onErrorContainer else c.primaryDeep to c.onDeep
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg).padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
+        Text(text, style = AppType.body, color = fg)
+    }
+}
+
+/** Thẻ trống của một khu nhóm. */
+@Composable
+private fun GroupEmpty(title: String, body: String) {
+    val c = AppTheme.colors
+    AppCard {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Rounded.Groups, null, tint = c.primary, modifier = Modifier.size(28.dp))
+            Text(title, style = AppType.bodyBold, color = c.text, textAlign = TextAlign.Center)
+            Text(body, style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -159,106 +237,41 @@ fun GroupsScreen() {
         TopBar("Nhóm")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionHeader("Nhóm trực tuyến")
-
-            AppButton(
-                text = "Tạo nhóm trực tuyến",
-                onClick = vm::openOnlineGroupDialog,
-                style = BtnStyle.Secondary
-            )
-
-            AppButton(
-                text = "Tham gia bằng mã mời",
-                onClick = {
-                    nav.push(Route.JoinGroup)
-                },
-                style = BtnStyle.Secondary
-            )
-
-            inbox.error?.let {
-                Text(
-                    text = it,
-                    color = c.expense
-                )
+            // Hai việc chính của nhóm trực tuyến đặt ngang hàng, nền trắng như các nút ở trang chủ
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GroupAction(Icons.Rounded.GroupAdd, "Tạo nhóm", Modifier.weight(1f), vm::openOnlineGroupDialog)
+                GroupAction(Icons.Rounded.QrCodeScanner, "Nhập mã mời", Modifier.weight(1f)) { nav.push(Route.JoinGroup) }
             }
-
-            inviteVm.message?.let {
-                Text(
-                    text = it,
-                    color = c.text
-                )
-            }
-
+            inbox.error?.let { Notice(it, error = true) }
+            inviteVm.message?.let { Notice(it) }
             when (val state = onlineState) {
-                SharedGroupsState.SignedOut -> {
-                    Text(
-                        "Vui lòng đăng nhập",
-                        color = c.textMuted
-                    )
-                }
-
-                SharedGroupsState.Loading -> {
-                    Text(
-                        "Đang tải nhóm...",
-                        color = c.textMuted
-                    )
-                }
-
-                SharedGroupsState.WaitingForServer -> {
-                    Text(
-                        "Đang chờ kết nối máy chủ...",
-                        color = c.textMuted
-                    )
-                }
-
-                is SharedGroupsState.Error -> {
-                    Text(
-                        state.message,
-                        color = c.expense
-                    )
-                }
-
+                SharedGroupsState.SignedOut -> Notice("Đăng nhập để dùng nhóm trực tuyến.")
+                SharedGroupsState.Loading -> Notice("Đang tải nhóm…")
+                SharedGroupsState.WaitingForServer -> Notice("Đang chờ kết nối máy chủ…", icon = Icons.Rounded.CloudOff)
+                is SharedGroupsState.Error -> Notice(state.message, error = true)
                 is SharedGroupsState.Success -> {
                     if (state.groups.isEmpty()) {
-                        Text(
-                            "Chưa có nhóm trực tuyến",
-                            color = c.textMuted
-                        )
+                        GroupEmpty("Chưa có nhóm trực tuyến", "Tạo nhóm hoặc nhập mã mời để cùng chia tiền với bạn bè.")
                     }
-
                     state.groups.forEach { group ->
-                        AppCard {
-                            Text(
-                                group.name,
-                                style = AppType.titleCard,
-                                color = c.text
-                            )
-
-                            Spacer(Modifier.height(4.dp))
-
-                            Text(
-                                "${group.memberCount} thành viên",
-                                style = AppType.body,
-                                color = c.textMuted
-                            )
-
-                            TextButton(
-                                onClick = {
-
-                                    nav.push(
-                                        Route.OnlineGroupDetail(group.id)
-                                    )
-                                }
-                            ) {
-                                Text("Xem thành viên")
-                            }
-
-                            if (group.isOwner(inbox.uid)) {
-                                InviteActions(
-                                    groupId = group.id,
-                                    items = inbox.invites,
-                                    vm = inviteVm
+                        val owner = group.isOwner(inbox.uid)
+                        // Chủ nhóm thấy số người đang xin vào; duyệt trong màn chi tiết
+                        val requests = if (owner) inbox.invites.count { it.groupId == group.id && it.requesterUid != null } else 0
+                        GroupCard(
+                            name = group.name,
+                            subtitle = "${group.memberCount} thành viên" + if (owner) " · Bạn là chủ nhóm" else "",
+                            onClick = { nav.push(Route.OnlineGroupDetail(group.id)) },
+                        ) {
+                            if (requests > 0) {
+                                Text(
+                                    "$requests yêu cầu vào nhóm",
+                                    style = AppType.labelMedium, color = c.warningText,
+                                    modifier = Modifier.clip(CircleShape).background(c.warningBg).padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
                             }
+                            Spacer(Modifier.weight(1f))
+                            Text("Xem chi tiết", style = AppType.labelLarge, color = c.primary)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.primary, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -266,68 +279,40 @@ fun GroupsScreen() {
 
             SectionHeader("Nhóm trên thiết bị")
             if (validGroups.isNotEmpty()) {
-                val all = validGroups.map {
-                    it.balances()[Catalog.ME] ?: 0L
-                }
-
-                AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
-                    Text("Tổng hợp các nhóm", style = AppType.labelLarge, color = c.onHero)
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HeroStat(Icons.Rounded.SouthWest, "Được nhận", all.filter { it > 0 }.sum().vnd(), Modifier.weight(1f))
-                        HeroStat(Icons.Rounded.NorthEast, "Cần trả", (-all.filter { it < 0 }.sum()).vnd(), Modifier.weight(1f))
-                    }
+                val all = validGroups.map { it.balances()[Catalog.ME] ?: 0L }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GroupStat("Được nhận", all.filter { it > 0 }.sum().vnd(), c.income, Modifier.weight(1f))
+                    GroupStat("Cần trả", (-all.filter { it < 0 }.sum()).vnd(), c.expense, Modifier.weight(1f))
                 }
             }
-
             if (data.groups.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Groups, null, tint = c.outlineStrong, modifier = Modifier.size(48.dp))
-                    Text("Chưa có nhóm trên thiết bị", style = AppType.titleCard, color = c.text)
-                    Text("Tạo nhóm để chia tiền chuyến đi, nhà trọ, bữa ăn...", style = AppType.body, color = c.textMuted)
-                }
+                GroupEmpty("Chưa có nhóm trên thiết bị", "Bấm Tạo nhóm ở góc dưới để chia tiền chuyến đi, nhà trọ, bữa ăn…")
             }
-
             for (invalidGroup in invalidGroups) {
-
-                Text(
-                    "${invalidGroup.name}: ${invalidGroup.dataError()}. " +
-                            "Nhóm này chưa được tính vào tổng công nợ.",
-                    style = AppType.body,
-                    color = c.expense
-                )
+                Notice("${invalidGroup.name}: ${invalidGroup.dataError()}. Nhóm này chưa được tính vào tổng công nợ.", error = true)
             }
-
             for (g in validGroups) {
                 val mine = g.balances()[Catalog.ME] ?: 0L
-                AppCard(Modifier.clip(RoundedCornerShape(20.dp)).clickable { nav.push(Route.GroupDetail(g.id)) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PastelBadge(Icons.Rounded.Groups, g.id, 48.dp)
-                        Column(Modifier.weight(1f)) {
-                            Text(g.name, style = AppType.titleCard, color = c.text)
-                            Text("${g.members.size} thành viên · tổng ${g.total.vnd()}", style = AppType.body, color = c.textMuted)
+                GroupCard(
+                    name = g.name,
+                    subtitle = "${g.members.size} thành viên · tổng ${g.total.vnd()}",
+                    onClick = { nav.push(Route.GroupDetail(g.id)) },
+                ) {
+                    Row(Modifier.weight(1f)) {
+                        g.members.take(4).forEachIndexed { i, m ->
+                            val (bg, fg) = pastelFor(m.name)
+                            Box(
+                                Modifier.offset(x = (-8 * i).dp).size(28.dp).clip(CircleShape).background(c.card).padding(2.dp).clip(CircleShape).background(bg),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(m.name.first().uppercase(), style = AppType.caption, color = fg) }
                         }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f)) {
-                            g.members.take(4).forEachIndexed { i, m ->
-                                val (bg, fg) = pastelFor(m.name)
-                                Box(
-                                    Modifier.padding(start = if (i == 0) 0.dp else 0.dp).offset(x = (-8 * i).dp).size(28.dp).clip(CircleShape).background(c.card).padding(2.dp).clip(CircleShape).background(bg),
-                                    contentAlignment = Alignment.Center,
-                                ) { Text(m.name.first().uppercase(), style = AppType.caption, color = fg) }
-                            }
-                        }
-
-                        val (bg, fg, label) = when {
-                            mine > 0 -> Triple(c.primaryDeep, c.onDeep, "Bạn được nhận ${mine.vnd()}")
-                            mine < 0 -> Triple(c.errorContainer, c.onErrorContainer, "Bạn cần trả ${(-mine).vnd()}")
-                            else -> Triple(c.containerHigh, c.textMuted, "Đã cân bằng")
-                        }
-                        Text(label, style = AppType.labelMedium, color = fg, modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 12.dp, vertical = 6.dp))
+                    val (bg, fg, label) = when {
+                        mine > 0 -> Triple(c.incomeContainer, c.income, "Bạn được nhận ${mine.vnd()}")
+                        mine < 0 -> Triple(c.errorContainer, c.onErrorContainer, "Bạn cần trả ${(-mine).vnd()}")
+                        else -> Triple(c.containerHigh, c.textMuted, "Đã cân bằng")
                     }
+                    Text(label, style = AppType.labelMedium, color = fg, modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
         }
