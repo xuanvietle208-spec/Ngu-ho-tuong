@@ -10,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -55,6 +56,9 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             MyAppTheme(darkTheme = dark) {
+                // Preserve Activity Result keys while the lock screen replaces the app
+                // so a document picker result can be delivered after authentication.
+                val unlockedState = rememberSaveableStateHolder()
                 if (appLock.locked) {
                     UnlockScreen(appLock)
                 } else if (appViewModel.ready) {
@@ -74,7 +78,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     androidx.compose.runtime.CompositionLocalProvider(LocalAppLock provides appLock) {
-                        App(nav)
+                        unlockedState.SaveableStateProvider("unlocked") {
+                            App(nav)
+                        }
                     }
                 }
             }
