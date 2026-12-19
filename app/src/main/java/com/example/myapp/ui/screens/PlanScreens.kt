@@ -7,7 +7,7 @@ import androidx.compose.material.icons.rounded.NorthEast
 import com.example.myapp.ui.HeroStat
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.material3.Icon
+import com.example.myapp.ui.Icon
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size

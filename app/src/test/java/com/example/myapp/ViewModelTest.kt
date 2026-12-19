@@ -9,6 +9,7 @@ import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.LoginViewModel
+import com.example.myapp.ui.viewmodel.RegisterViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,6 +163,18 @@ class ViewModelTest {
         val saved = repo.data.value.txns.first()
         assertEquals(45_000L, saved.amount)
         assertEquals("Ăn uống", saved.title)
+    }
+
+    @Test fun registerLiveChecksFollowInput() {
+        val vm = RegisterViewModel(FakeAuth())
+        assertFalse(vm.nameOk); assertFalse(vm.emailOk); assertFalse(vm.confirmOk)
+        assertEquals(listOf(false, false, false), vm.passwordRules)
+        vm.name = "An"; vm.onEmail("an@gmail.com"); vm.password = "abcdefg1"
+        assertTrue(vm.nameOk); assertTrue(vm.emailOk)
+        assertEquals(listOf(true, true, true), vm.passwordRules)
+        vm.confirm = "abcdefg"; assertFalse(vm.confirmOk)
+        vm.confirm = "abcdefg1"; assertTrue(vm.confirmOk)
+        vm.password = "12345678"; assertEquals(listOf(true, false, true), vm.passwordRules)
     }
 
     @Test fun loginShowsErrorAndSucceeds() {

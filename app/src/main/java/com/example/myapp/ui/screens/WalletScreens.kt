@@ -32,7 +32,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SouthWest
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import com.example.myapp.ui.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -179,7 +179,8 @@ fun WalletsScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(w.name, style = AppType.titleCard, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            KindBadge(kindLabel(w.iconKey))
+                            // Ví đặt tên trùng loại ("Tiền mặt") thì bỏ nhãn loại cho khỏi lặp chữ.
+                            if (!w.name.equals(kindLabel(w.iconKey), ignoreCase = true)) KindBadge(kindLabel(w.iconKey))
                         }
                         AppIconButton(Icons.Rounded.MoreHoriz, "Cài đặt ${w.name}", { nav.push(Route.WalletDetail(w.id, openSettings = true)) }, tint = c.text)
                     }
@@ -239,7 +240,7 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
                     colorIndex = index,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionTile(Icons.Rounded.SouthWest, "Nạp tiền", c.pastels[2], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = true)) }
+                    ActionTile(Icons.Rounded.SouthWest, "Nạp tiền", c.pastels[4], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = true)) }
                     ActionTile(Icons.Rounded.NorthEast, "Chuyển đi", c.pastels[7], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = false)) }
                 }
                 AppCard(radius = 24.dp) {

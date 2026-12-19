@@ -46,7 +46,7 @@ import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.SouthWest
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import com.example.myapp.ui.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -459,7 +459,7 @@ fun GroupDetailScreen(id: String) {
                             }
                             Text(
                                 when { b > 0 -> b.vndSigned(true); b < 0 -> (-b).vndSigned(false); else -> "0 đ" },
-                                style = AppType.bodyBold, color = if (b > 0) c.primary else if (b < 0) c.expense else c.textMuted,
+                                style = AppType.bodyBold, color = if (b > 0) c.income else if (b < 0) c.expense else c.textMuted,
                             )
                         }
                     }

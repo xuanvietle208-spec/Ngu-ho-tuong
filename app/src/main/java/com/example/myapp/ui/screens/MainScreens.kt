@@ -70,7 +70,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import com.example.myapp.ui.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -136,15 +136,19 @@ import androidx.compose.runtime.remember
 import com.example.myapp.domain.ReportPeriod
 import kotlin.math.abs
 import com.example.myapp.domain.BudgetLevel
+import com.example.myapp.ui.BrandIcon
+import com.example.myapp.ui.brandKeyOf
+import com.example.myapp.ui.iconContainer
+import com.example.myapp.ui.IconTone
 
-private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
+private data class NavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val brandKey: String)
 
 private val tabs = listOf(
-    NavTab("Tổng quan", Icons.Outlined.Home, Icons.Rounded.Home),
-    NavTab("Báo cáo", Icons.Outlined.BarChart, Icons.Rounded.BarChart),
-    NavTab("Giao dịch", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong),
-    NavTab("Nhóm", Icons.Outlined.Group, Icons.Rounded.Group),
-    NavTab("Tài khoản", Icons.Outlined.Person, Icons.Rounded.Person),
+    NavTab("Tổng quan", Icons.Outlined.Home, Icons.Rounded.Home, "home"),
+    NavTab("Báo cáo", Icons.Outlined.BarChart, Icons.Rounded.BarChart, "report"),
+    NavTab("Giao dịch", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong, "receipt_long"),
+    NavTab("Nhóm", Icons.Outlined.Group, Icons.Rounded.Group, "group_nav"),
+    NavTab("Tài khoản", Icons.Outlined.Person, Icons.Rounded.Person, "person"),
 )
 
 @Composable
@@ -162,7 +166,6 @@ fun MainScreen() {
             }
             val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
             when (nav.tab) {
-                0 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, label = "Thêm giao dịch")
                 2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
                 3 -> AppFab({ nav.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
             }
@@ -175,7 +178,7 @@ fun MainScreen() {
                 NavigationBarItem(
                     selected = on,
                     onClick = { nav.tab = i },
-                    icon = { Icon(if (on) t.selectedIcon else t.icon, null) },
+                    icon = { BrandIcon(t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted) },
                     label = {
                         val d = LocalDensity.current
                         CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, 1.3f))) {
@@ -237,7 +240,9 @@ fun OverviewScreen() {
                 }
                 Text(if (hide) "••••••••" else data.totalBalance.vnd(), style = AppType.amountL, color = c.onHero)
                 Spacer(Modifier.height(20.dp))
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).padding(vertical = 12.dp)) {
+                // Chế độ tối: khay dùng lớp trắng mờ để nổi nhẹ trên nền xanh, thay vì thẻ đen đè lên.
+                val trayBg = if (c.isDark) c.onHero.copy(alpha = 0.14f) else c.card
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(trayBg).padding(vertical = 12.dp)) {
                     HeroAction(Icons.Rounded.NorthEast, "Thêm chi", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
                     HeroAction(Icons.Rounded.SouthWest, "Thêm thu", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.INCOME)) }
                     HeroAction(Icons.Rounded.SwapHoriz, "Chuyển ví", Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
@@ -245,8 +250,8 @@ fun OverviewScreen() {
             }
             // Thu / chi tháng: hai thẻ trắng
             Row(pad.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MonthStat(Icons.Rounded.SouthWest, 4, "Thu tháng $currentMonth", if (hide) "••••" else monthData.monthIncome.vndSigned(true), Modifier.weight(1f))
-                MonthStat(Icons.Rounded.NorthEast, 7, "Chi tháng $currentMonth", if (hide) "••••" else monthData.monthExpense.vndSigned(false), Modifier.weight(1f))
+                MonthStat(Icons.Rounded.SouthWest, "Thu tháng $currentMonth", if (hide) "••••" else monthData.monthIncome.vndSigned(true), if (hide) c.text else c.income, Modifier.weight(1f))
+                MonthStat(Icons.Rounded.NorthEast, "Chi tháng $currentMonth", if (hide) "••••" else monthData.monthExpense.vndSigned(false), if (hide) c.text else c.expense, Modifier.weight(1f))
             }
             // Tiện ích: lưới 4 cột biểu tượng tròn màu nhạt
             Column(pad) {
@@ -300,27 +305,28 @@ private fun HeroAction(icon: ImageVector, label: String, modifier: Modifier, onC
         modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(c.primaryDeep), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = c.primary)
+        val key = brandKeyOf(icon)
+        Box(Modifier.size(44.dp).clip(CircleShape).background(iconContainer(key)), contentAlignment = Alignment.Center) {
+            if (key != null) BrandIcon(key, 28.dp) else Icon(icon, null, tint = c.primary)
         }
-        Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 2)
+        // Khay nằm trên thẻ xanh nên chữ luôn dùng màu onHero ở chế độ tối.
+        Text(label, style = AppType.labelMedium, color = if (c.isDark) c.onHero else c.text, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
 @Composable
-private fun MonthStat(icon: ImageVector, tone: Int, label: String, value: String, modifier: Modifier) {
+private fun MonthStat(icon: ImageVector, label: String, value: String, valueColor: Color, modifier: Modifier) {
     val c = AppTheme.colors
-    val (bg, fg) = c.pastels[tone] // 4 = xanh lá (thu), 7 = đỏ nhạt (chi)
     Row(
         modifier.clip(RoundedCornerShape(20.dp)).background(c.card).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
+        Box(Modifier.size(36.dp).clip(CircleShape).background(iconContainer(brandKeyOf(icon))), contentAlignment = Alignment.Center) {
+            Icon(icon, null, modifier = Modifier.size(20.dp))
         }
         Column {
             Text(label, style = AppType.caption, color = c.textMuted, maxLines = 2)
-            Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(value, style = AppType.bodyBold, color = valueColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -332,7 +338,8 @@ private fun ServiceItem(icon: ImageVector, label: String, modifier: Modifier, on
         modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PastelBadge(icon, label, 56.dp)
+        // Icon phẳng, không ô tròn nền: để nét icon tự đứng, hàng tiện ích nhẹ hẳn đi.
+        Icon(icon, null, modifier = Modifier.size(28.dp), tint = c.primary)
         Text(label, style = AppType.labelMedium, color = c.text, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
@@ -440,7 +447,7 @@ fun ReportScreen() {
                 IncomeExpenseChart(s.labels, s.income, s.expense, bars = vm.chartStyle == 1, upTo = s.pastCount)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LegendDot(c.primary, "Thu nhập")
+                    LegendDot(c.income, "Thu nhập")
                     Spacer(Modifier.width(16.dp))
                     LegendDot(c.expense, "Chi tiêu")
                     Spacer(Modifier.weight(1f))
@@ -450,7 +457,7 @@ fun ReportScreen() {
             }
             // Tổng thu / chi trong kỳ
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SumCard(Icons.Rounded.SouthWest, c.pastels[2], income.vnd(), "Thu nhập", Modifier.weight(1f))
+                SumCard(Icons.Rounded.SouthWest, c.pastels[4], income.vnd(), "Thu nhập", Modifier.weight(1f))
                 SumCard(Icons.Rounded.NorthEast, c.pastels[7], total.vnd(), "Chi tiêu", Modifier.weight(1f))
             }
             // Giao dịch trong kỳ, lọc theo thu hoặc chi
@@ -603,9 +610,8 @@ private fun SumCard(icon: ImageVector, tone: Pair<Color, Color>, value: String, 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(tone.first), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(tone.second), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = tone.first, modifier = Modifier.size(16.dp))
-            }
+            // Mũi tên thu/chi tự lấy màu xanh lá/đỏ trên nền tròn nhạt cùng tông.
+            Icon(icon, null, modifier = Modifier.size(24.dp))
         }
         Column {
             Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

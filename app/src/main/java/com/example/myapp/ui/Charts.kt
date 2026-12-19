@@ -94,7 +94,7 @@ fun IncomeExpenseChart(
             val bw = minOf(slot * 0.26f, 12.dp.toPx())
             val gap = 4.dp.toPx()
             for (i in 0 until upTo) {
-                listOf(income[i] to c.primary, expense[i] to c.expense).forEachIndexed { k, (v, col) ->
+                listOf(income[i] to c.income, expense[i] to c.expense).forEachIndexed { k, (v, col) ->
                     val x = if (k == 0) xAt(i) - gap / 2 - bw else xAt(i) + gap / 2
                     val y = yAt(v)
                     if (bottom - y > 0.5f) drawRoundRect(col, Offset(x, y), Size(bw, bottom - y), CornerRadius(bw / 2))
@@ -108,7 +108,7 @@ fun IncomeExpenseChart(
                     cubicTo(mx, yAt(vals[i - 1]), mx, yAt(vals[i]), xAt(i), yAt(vals[i]))
                 }
             }
-            listOf(expense to c.expense, income to c.primary).forEach { (vals, col) ->
+            listOf(expense to c.expense, income to c.income).forEach { (vals, col) ->
                 val line = curve(vals)
                 val area = Path().apply {
                     addPath(line)

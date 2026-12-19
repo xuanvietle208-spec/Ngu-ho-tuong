@@ -34,6 +34,7 @@ data class AppColors(
     // Trạng thái
     val expense: Color,                                // error
     val errorContainer: Color, val onErrorContainer: Color,
+    val income: Color, val incomeContainer: Color,     // xanh lá: tiền vào, thêm mới
     val warningBg: Color, val warningText: Color, val warningBar: Color,
     val info: Color, val accent1: Color, val accent2: Color,
     val inverseSurface: Color, val inverseOnSurface: Color,
@@ -55,6 +56,7 @@ val LightAppColors = AppColors(
     secondary = Color(0xFF7C9CF0),
     tertiary = Color(0xFF6D28D9), tertiaryContainer = Color(0xFFEDE4FF), onTertiaryContainer = Color(0xFF4C1D95),
     expense = Color(0xFFC62828), errorContainer = Color(0xFFFDE2E1), onErrorContainer = Color(0xFF7F1D1D),
+    income = Color(0xFF15803D), incomeContainer = Color(0xFFDCF5E5),
     warningBg = Color(0xFFFEF3C7), warningText = Color(0xFF78350F), warningBar = Color(0xFFB45309),
     info = Color(0xFF0F6E73), accent1 = Color(0xFF7C9CF0), accent2 = Color(0xFFB45309),
     inverseSurface = Color(0xFF232937), inverseOnSurface = Color(0xFFEEF1F7),
@@ -78,12 +80,13 @@ val DarkAppColors = AppColors(
     outline = Color(0xFF2E3544), outlineStrong = Color(0xFF8891A3),
     text = Color(0xFFE6E9F0), textMuted = Color(0xFFAEB5C3),
     primary = Color(0xFF8AB4FF), onPrimary = Color(0xFF0B2A6B),
-    hero = Color(0xFF2557D6), heroEnd = Color(0xFF173FAF), onHero = Color(0xFFFFFFFF),
+    hero = Color(0xFF1E429F), heroEnd = Color(0xFF16306E), onHero = Color(0xFFFFFFFF),
     primaryDeep = Color(0xFF1B2A4A), onDeep = Color(0xFFC9DAFF),
     primaryTint = Color(0xFF22335A), onTint = Color(0xFFD6E2FF),
     secondary = Color(0xFF9DB8F5),
     tertiary = Color(0xFFC4B5FD), tertiaryContainer = Color(0xFF2D2347), onTertiaryContainer = Color(0xFFE4DBFF),
     expense = Color(0xFFFF8A80), errorContainer = Color(0xFF4A1C1C), onErrorContainer = Color(0xFFFFDAD6),
+    income = Color(0xFF6EE7A0), incomeContainer = Color(0xFF143524),
     warningBg = Color(0xFF4A3510), warningText = Color(0xFFFDE68A), warningBar = Color(0xFFF5B841),
     info = Color(0xFF7FE0E4), accent1 = Color(0xFF9DB8F5), accent2 = Color(0xFFF5B841),
     inverseSurface = Color(0xFFE6E9F0), inverseOnSurface = Color(0xFF232937),

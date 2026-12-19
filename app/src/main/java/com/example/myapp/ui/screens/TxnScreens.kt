@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material3.Icon
+import com.example.myapp.ui.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -99,7 +99,7 @@ fun AddTxnScreen(initial: TxType) {
     var showDatePicker by remember { mutableStateOf(false) }
 
     val imeOpen = WindowInsets.isImeVisible
-    val amountColor = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.primary; TxType.TRANSFER -> c.text }
+    val amountColor = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.income; TxType.TRANSFER -> c.text }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Giao dịch mới", onBack = { nav.pop() }, navIcon = Icons.Rounded.Close, actions = {
@@ -109,7 +109,13 @@ fun AddTxnScreen(initial: TxType) {
             Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Số tiền", style = AppType.labelLarge, color = c.text)
-                AmountBox(if (vm.amount.isEmpty()) "0 đ" else grouped(vm.amount) + " đ", vm.amountError != null, amountColor, big = true)
+                // Chưa nhập thì "0 đ" để màu chữ phụ, tránh trông như đang báo lỗi.
+                AmountBox(
+                    if (vm.amount.isEmpty()) "0 đ" else grouped(vm.amount) + " đ",
+                    vm.amountError != null,
+                    if (vm.amount.isEmpty()) c.textMuted else amountColor,
+                    big = true,
+                )
                 vm.amountError?.let { Text(it, style = AppType.caption, color = c.expense) }
             }
             if (t != TxType.TRANSFER) {
