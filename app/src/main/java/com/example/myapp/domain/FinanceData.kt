@@ -716,6 +716,39 @@ data class FinanceData(
         )
     }
 
+    // Đổi tên nhóm trên máy, giữ nguyên thành viên và khoản chi
+    fun renameLocalGroup(
+        groupId: String,
+        groupName: String
+    ): FinanceData {
+        val trimmedName = groupName.trim()
+
+        require(trimmedName.isNotEmpty()) {
+            "Tên nhóm không được để trống"
+        }
+
+        require(trimmedName.length <= 100) {
+            "Tên nhóm tối đa 100 ký tự"
+        }
+
+        return updateGroup(groupId) { group ->
+            group.copy(name = trimmedName)
+        }
+    }
+
+    // Xóa nhóm trên máy cùng toàn bộ khoản chi và lịch sử thanh toán của nhóm
+    fun deleteLocalGroup(
+        groupId: String
+    ): FinanceData {
+        require(groups.any { it.id == groupId }) {
+            "Nhóm không tồn tại"
+        }
+
+        return copy(
+            groups = groups.filterNot { it.id == groupId }
+        )
+    }
+
     fun addGroupExpense(
         groupId: String,
         expense: GroupExpense
