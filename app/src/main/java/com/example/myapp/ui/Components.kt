@@ -574,7 +574,7 @@ fun AmountBox(text: String, isError: Boolean, color: Color = AppTheme.colors.tex
 
 /** Bàn phím số riêng của màn: 1–9, 000, 0 và nút xóa. Mỗi phím cao 56dp. */
 @Composable
-fun NumberPad(onKey: (String) -> Unit) {
+fun NumberPad(keyHeight: Dp = 56.dp, onKey: (String) -> Unit) {
     val c = AppTheme.colors
     val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0", "⌫")
     Column(
@@ -584,7 +584,7 @@ fun NumberPad(onKey: (String) -> Unit) {
             Row {
                 row.forEach { k ->
                     Box(
-                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(16.dp))
+                        Modifier.weight(1f).height(keyHeight).clip(RoundedCornerShape(16.dp))
                             .clickable(role = Role.Button, onClickLabel = if (k == "⌫") "Xóa một chữ số" else k) { onKey(k) },
                         contentAlignment = Alignment.Center,
                     ) {
