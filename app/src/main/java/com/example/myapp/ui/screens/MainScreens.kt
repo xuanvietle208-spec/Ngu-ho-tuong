@@ -191,7 +191,9 @@ fun MainScreen() {
     @Composable
     fun tabLabel(text: String) {
         val d = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, 1.3f))) {
+        // Màn càng hẹp thì mỗi mục càng ít chỗ: hạ trần phóng chữ để nhãn dài nhất ("Tổng quan") không bị cắt
+        val maxScale = ((LocalConfiguration.current.screenWidthDp - 32) / 5f / 57f).coerceIn(1f, 1.3f)
+        CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, maxScale))) {
             Text(text, style = AppType.labelMedium.copy(fontSize = 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false)
         }
     }
