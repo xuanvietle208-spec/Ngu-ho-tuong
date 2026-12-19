@@ -11,9 +11,11 @@ data class DebtSummary(
     val plan: List<Transfer>
 )
 
-fun ExpenseBook.summary(
+// Sổ cái của nhóm online: các khoản chi còn hiệu lực và các khoản đã trả.
+// Trả null khi dữ liệu chưa sẵn sàng hoặc không khớp.
+private fun ExpenseBook.ledger(
     group: SharedGroup
-): DebtSummary? {
+): Group? {
     if (
         !group.isMember(uid) ||
         error != null
@@ -46,9 +48,13 @@ fun ExpenseBook.summary(
             .map { it.transfer }
     )
 
-    if (ledger.dataError() != null) {
-        return null
-    }
+    return ledger.takeIf { it.dataError() == null }
+}
+
+fun ExpenseBook.summary(
+    group: SharedGroup
+): DebtSummary? {
+    val ledger = ledger(group) ?: return null
 
     val balances = ledger.balances()
 
@@ -167,5 +173,27 @@ fun ExpenseBook.canLeave(
             payments.none {
                 it.status in listOf("pending", "undo") && (it.transfer.from == uid || it.transfer.to == uid)
             }
+
+// Chủ nhóm chỉ mời được người đã hết nợ và không còn yêu cầu thanh toán treo,
+// nếu không khoản nợ với người đó sẽ không thanh toán tiếp được trong app.
+fun ExpenseBook.canRemove(
+    group: SharedGroup,
+    target: String
+): Boolean {
+    if (
+        !group.isOwner(uid) ||
+        target == group.ownerUid ||
+        !group.isMember(target)
+    ) {
+        return false
+    }
+
+    val balances = ledger(group)?.balances() ?: return false
+
+    return (balances[target] ?: 0L) == 0L &&
+            payments.none {
+                it.status in listOf("pending", "undo") && (it.transfer.from == target || it.transfer.to == target)
+            }
+}
 
 fun DebtSummary.fits(t: Transfer): Boolean = t.amount > 0 && (balances[t.from] ?: 0L) <= -t.amount && (balances[t.to] ?: 0L) >= t.amount

@@ -5,7 +5,11 @@ data class SharedGroup(
     val name: String,
     val ownerUid: String,
     val memberUids: List<String>,
-    val ledgerUids: List<String> = emptyList()
+    val ledgerUids: List<String> = emptyList(),
+    // Tăng 1 sau mỗi lần ghi khoản chi/thanh toán; so sánh hai bản nhóm để biết sổ có đổi không
+    val ledgerRev: Long = 0L,
+    // Nhóm đã được đánh dấu đang xóa nhưng chưa xóa xong (do bị gián đoạn)
+    val deleting: Boolean = false
 ) {
     val accountingOrder
         get() = (ledgerUids + memberUids).distinct()
@@ -76,7 +80,9 @@ data class SharedGroup(
                 name = name,
                 ownerUid = ownerUid,
                 memberUids = members,
-                ledgerUids = (fields["ledgerUids"] as? List<*>)?.map { it as String }.orEmpty()
+                ledgerUids = (fields["ledgerUids"] as? List<*>)?.map { it as String }.orEmpty(),
+                ledgerRev = (fields["ledgerRev"] as? Number)?.toLong() ?: 0L,
+                deleting = fields["deletingAt"] != null
             )
         }
     }

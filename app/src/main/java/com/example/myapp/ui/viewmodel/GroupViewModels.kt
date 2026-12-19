@@ -18,6 +18,7 @@ import com.example.myapp.data.GroupInvite
 import com.example.myapp.data.GroupInviteRepository
 import com.example.myapp.data.InviteCode
 import com.example.myapp.data.SharedGroup
+import com.example.myapp.data.canRemove
 import com.example.myapp.data.SharedGroupsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -134,6 +135,34 @@ class GroupDetailViewModel(
 
     fun clearPaymentError() {
         paymentError = null
+    }
+
+    // Lỗi khi đổi tên hoặc xóa nhóm, hiện ngay trong hộp thoại
+    var manageError by mutableStateOf<String?>(null)
+        private set
+
+    fun clearManageError() {
+        manageError = null
+    }
+
+    fun rename(name: String): Boolean = manage {
+        finance.update { it.renameLocalGroup(groupId, name) }
+    }
+
+    fun delete(): Boolean = manage {
+        finance.update { it.deleteLocalGroup(groupId) }
+    }
+
+    private fun manage(action: () -> Unit): Boolean {
+        manageError = null
+
+        return try {
+            action()
+            true
+        } catch (e: IllegalArgumentException) {
+            manageError = e.message ?: "Không thể cập nhật nhóm"
+            false
+        }
     }
 
     fun markPaid(
@@ -771,16 +800,83 @@ class OnlineExpenseViewModel(
     }
 
     fun voidExpense(
+        group: SharedGroup,
         book: ExpenseBook,
         row: OnlineExpense
     ) = submit(book.uid) {
+        require(group.id == id) {
+            "Sai nhóm"
+        }
+
         repo.voidExpense(
-            id,
+            group,
             book.uid,
             row
         )
 
         "Đã hủy khoản chi. Bạn có thể nhập lại khoản đúng."
+    }
+
+    // Bật lên sau khi xóa nhóm xong để màn hình tự quay lại danh sách
+    var closed by mutableStateOf(false)
+        private set
+
+    fun clearMessage() {
+        if (!busy) message = ""
+    }
+
+    fun renameGroup(
+        group: SharedGroup,
+        uid: String,
+        name: String
+    ) = submit(uid) {
+        require(group.id == id) {
+            "Sai nhóm"
+        }
+
+        repo.renameGroup(
+            group,
+            uid,
+            name
+        )
+
+        "Đã đổi tên nhóm."
+    }
+
+    fun removeMember(
+        group: SharedGroup,
+        book: ExpenseBook,
+        target: String
+    ) = submit(book.uid) {
+        require(group.id == id && book.canRemove(group, target)) {
+            "Thành viên cần tất toán và xử lý xong yêu cầu trước khi bị mời ra."
+        }
+
+        repo.removeMember(
+            group,
+            book.uid,
+            target
+        )
+
+        "Đã mời thành viên ra khỏi nhóm."
+    }
+
+    fun deleteGroup(
+        group: SharedGroup,
+        uid: String
+    ) = submit(uid) {
+        require(group.id == id) {
+            "Sai nhóm"
+        }
+
+        repo.deleteGroup(
+            group,
+            uid
+        )
+
+        closed = true
+
+        "Đã xóa nhóm."
     }
 
     fun leave(

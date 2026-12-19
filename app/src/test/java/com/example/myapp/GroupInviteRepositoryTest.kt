@@ -42,7 +42,8 @@ private class InMemoryInviteStore(
         val ownerUid: String,
         val activeInviteCode: String? = null,
         val members: List<String> = listOf(ownerUid),
-        val lastInviteCode: String? = null
+        val lastInviteCode: String? = null,
+        val deleting: Boolean = false
     )
 
     val invites = linkedMapOf<String, GroupInvite>()
@@ -81,7 +82,7 @@ private class InMemoryInviteStore(
                 check(!didWrite) { "Firestore yêu cầu mọi thao tác đọc trước khi ghi" }
                 didRead = true
                 val g = stagedGroups[groupId] ?: return null
-                return InviteGroupState(ownerUid = g.ownerUid, activeInviteCode = g.activeInviteCode)
+                return InviteGroupState(ownerUid = g.ownerUid, activeInviteCode = g.activeInviteCode, deleting = g.deleting)
             }
 
             override fun createInvite(code: String, groupId: String, ownerUid: String) {
@@ -367,5 +368,73 @@ class GroupInviteRepositoryTest {
         assertEquals(1, list.activeJoinRequests("g1", t0))
         assertEquals(1, list.activeJoinRequests("g2", t0))
         assertEquals(0, list.activeJoinRequests("g3", t0))
+    }
+
+    private fun ownerRepo(store: InMemoryInviteStore, now: Long) = FirestoreGroupInviteRepository(
+        store = store,
+        auth = FakeAuthRepo(Session("owner-1", "An", "an@example.com")),
+        clock = { now },
+        logWarn = { _, _ -> }
+    )
+
+    @Test
+    fun issueRejectedWhileGroupIsBeingDeleted() = runBlocking {
+        val now = 1_000_000L
+        val store = InMemoryInviteStore { now }
+        store.groups["g1"] = InMemoryInviteStore.GroupRecord(ownerUid = "owner-1", deleting = true)
+
+        val rejected = runCatching { ownerRepo(store, now).issue("g1") }.exceptionOrNull()
+
+        assertTrue(rejected is IllegalArgumentException)
+        assertTrue(store.invites.isEmpty())
+        assertNull(store.groups.getValue("g1").activeInviteCode)
+    }
+
+    @Test
+    fun approveRejectedWhileGroupIsBeingDeleted() = runBlocking {
+        val now = 1_000_000L
+        val store = InMemoryInviteStore { now }
+        store.groups["g1"] = InMemoryInviteStore.GroupRecord(
+            ownerUid = "owner-1", activeInviteCode = "REQ111", deleting = true
+        )
+        val pending = invite("REQ111", "g1", now, "guest-1")
+        store.invites["REQ111"] = pending
+
+        val rejected = runCatching { ownerRepo(store, now).decide(pending, approve = true) }.exceptionOrNull()
+
+        assertTrue(rejected is IllegalArgumentException)
+        assertEquals(listOf("owner-1"), store.groups.getValue("g1").members)
+        assertTrue(store.invites.containsKey("REQ111"))
+    }
+
+    @Test
+    fun ownerCanStillDeclineRequestWhileGroupIsBeingDeleted() = runBlocking {
+        val now = 1_000_000L
+        val store = InMemoryInviteStore { now }
+        store.groups["g1"] = InMemoryInviteStore.GroupRecord(
+            ownerUid = "owner-1", activeInviteCode = "REQ111", deleting = true
+        )
+        val pending = invite("REQ111", "g1", now, "guest-1")
+        store.invites["REQ111"] = pending
+
+        ownerRepo(store, now).decide(pending, approve = false)
+
+        assertFalse(store.invites.containsKey("REQ111"))
+        assertNull(store.groups.getValue("g1").activeInviteCode)
+        assertEquals(listOf("owner-1"), store.groups.getValue("g1").members)
+    }
+
+    @Test
+    fun approveStillWorksWhenGroupIsNotBeingDeleted() = runBlocking {
+        val now = 1_000_000L
+        val store = InMemoryInviteStore { now }
+        store.groups["g1"] = InMemoryInviteStore.GroupRecord(ownerUid = "owner-1", activeInviteCode = "REQ111")
+        val pending = invite("REQ111", "g1", now, "guest-1")
+        store.invites["REQ111"] = pending
+
+        ownerRepo(store, now).decide(pending, approve = true)
+
+        assertEquals(listOf("owner-1", "guest-1"), store.groups.getValue("g1").members)
+        assertFalse(store.invites.containsKey("REQ111"))
     }
 }

@@ -94,7 +94,9 @@ internal data class InboxSnapshot(
 
 internal data class InviteGroupState(
     val ownerUid: String?,
-    val activeInviteCode: String?
+    val activeInviteCode: String?,
+    /** Chủ nhóm đã bắt đầu xóa nhóm: không mời, không nhận yêu cầu, không duyệt thêm người. */
+    val deleting: Boolean = false
 )
 
 internal interface InviteTx {
@@ -171,7 +173,8 @@ private class FirestoreInviteStore(
             if (!doc.exists()) return null
             return InviteGroupState(
                 ownerUid = doc.getString("ownerUid"),
-                activeInviteCode = doc.getString("activeInviteCode")
+                activeInviteCode = doc.getString("activeInviteCode"),
+                deleting = doc.contains("deletingAt")
             )
         }
 
@@ -343,6 +346,9 @@ class FirestoreGroupInviteRepository internal constructor(
             require(group.ownerUid == uid) {
                 "Chỉ chủ nhóm được tạo mã mời"
             }
+            require(!group.deleting) {
+                "Nhóm đang được xóa, không tạo mã mời được"
+            }
 
             val currentCode = group.activeInviteCode
             if (!currentCode.isNullOrBlank()) {
@@ -417,6 +423,10 @@ class FirestoreGroupInviteRepository internal constructor(
             val clearsActive = group?.activeInviteCode == invite.code
 
             if (approve) {
+
+                require(group?.deleting != true) {
+                    "Nhóm đang được xóa, không duyệt thêm thành viên được"
+                }
 
                 val uid = requireNotNull(
                     invite.requesterUid
