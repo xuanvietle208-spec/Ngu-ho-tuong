@@ -9,6 +9,7 @@ import com.example.myapp.data.InviteGroupState
 import com.example.myapp.data.InviteInbox
 import com.example.myapp.data.InviteStore
 import com.example.myapp.data.InviteTx
+import com.example.myapp.data.activeJoinRequests
 import com.example.myapp.data.Session
 import com.google.firebase.Timestamp
 import java.util.Date
@@ -331,5 +332,40 @@ class GroupInviteRepositoryTest {
         assertTrue(store.readInviteCodes.isEmpty())
         assertEquals("guest-1", store.invites.getValue("ABC123").requesterUid)
         assertEquals("Bình", store.invites.getValue("ABC123").requesterName)
+    }
+
+    private fun invite(code: String, groupId: String, createdAt: Long, requester: String?) = GroupInvite(
+        code = code,
+        groupId = groupId,
+        ownerUid = "owner-1",
+        createdAt = Timestamp(Date(createdAt)),
+        requesterUid = requester,
+        requesterName = requester
+    )
+
+    @Test
+    fun activeJoinRequestsSkipsExpiredOnes() {
+        val t0 = 1_000_000L
+        val list = listOf(
+            invite("A", "g1", t0, "u1"),
+            invite("B", "g1", t0 + 300_000L, "u2")
+        )
+        assertEquals(2, list.activeJoinRequests("g1", t0 + INVITE_TTL_MS - 1))
+        // u1 hết hạn đúng mốc 10 phút, u2 vẫn còn
+        assertEquals(1, list.activeJoinRequests("g1", t0 + INVITE_TTL_MS))
+        assertEquals(0, list.activeJoinRequests("g1", t0 + 300_000L + INVITE_TTL_MS))
+    }
+
+    @Test
+    fun activeJoinRequestsOnlyCountsRequestsOfThatGroup() {
+        val t0 = 1_000_000L
+        val list = listOf(
+            invite("A", "g1", t0, "u1"),
+            invite("B", "g2", t0, "u2"),
+            invite("C", "g1", t0, null) // mã mời chưa ai dùng, không phải yêu cầu
+        )
+        assertEquals(1, list.activeJoinRequests("g1", t0))
+        assertEquals(1, list.activeJoinRequests("g2", t0))
+        assertEquals(0, list.activeJoinRequests("g3", t0))
     }
 }
