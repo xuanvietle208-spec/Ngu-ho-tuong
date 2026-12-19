@@ -8,7 +8,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.myapp.data.AuthRepository
 import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.SettingsRepository
+import com.example.myapp.domain.postDueTransactions
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import com.example.myapp.domain.FinanceData
 
 /** Khởi động ứng dụng: nạp dữ liệu của phiên đăng nhập đã lưu và cung cấp giao diện sáng/tối. */
 class AppViewModel(
@@ -20,6 +25,31 @@ class AppViewModel(
         private set
     val signedIn: Boolean get() = auth.session.value != null
     val darkMode = mapState(settingsRepo.settings) { it.darkMode }
+
+    var scheduleError by mutableStateOf(false)
+        private set
+
+    // Chỉ áp dụng nếu dữ liệu và phiên vẫn là bản đã đọc trước khi tính.
+    suspend fun observeSchedules(today: Int) {
+        scheduleError = false
+        var failed: FinanceData? = null
+        finance.data.collect { snapshot ->
+            if (snapshot == failed) return@collect
+            failed = null
+            scheduleError = false
+            val posted = withContext(Dispatchers.Default) { snapshot.postDueTransactions(today) }
+            if (posted === snapshot) return@collect
+            try {
+                finance.updateAndAwait { current -> if (current === snapshot) posted else current }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Không lặp ghi liên tục nếu ổ đĩa đầy. Thử lại khi mở lại ứng dụng.
+                failed = snapshot
+                scheduleError = true
+            }
+        }
+    }
 
     init {
         viewModelScope.launch {

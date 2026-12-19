@@ -1,6 +1,11 @@
 package com.example.myapp
 
 import com.example.myapp.data.RoomFinanceRepository
+import com.example.myapp.data.TxType
+import com.example.myapp.data.Txn
+import com.example.myapp.data.Wallet
+import com.example.myapp.domain.FinanceData
+import com.example.myapp.domain.postDueTransactions
 import com.example.myapp.data.Session
 import com.example.myapp.data.db.BudgetEntity
 import com.example.myapp.data.db.CategoryEntity
@@ -84,6 +89,32 @@ class RoomFinanceRepositoryTest {
     private fun newRepo(dao: MemoryDao) = RoomFinanceRepository { dao }
 
     private fun RoomFinanceRepository.walletNames() = data.value.wallets.map { it.name }
+
+    @Test fun monthlyScheduleAndBalanceRollBackAndRetryTogether() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+        val original = FinanceData(
+            wallets = listOf(Wallet("a", "A", 100, "cash")),
+            txns = listOf(Txn(1, "Thu", "salary", "a", amount = 100, type = TxType.INCOME,
+                day = 20240131, nextRepeatDay = 20240229))
+        )
+        repo.updateAndAwait { original }
+        dao.failWrites = true
+        try {
+            repo.updateAndAwait { it.postDueTransactions(20240229) }
+            fail("Cần báo lỗi khi không lưu được kỳ mới")
+        } catch (_: java.io.IOException) {
+            assertEquals(original, repo.data.value)
+        }
+        dao.failWrites = false
+        repo.updateAndAwait { it.postDueTransactions(20240229) }
+        repo.closeUser()
+        repo.openUser(session)
+        val saved = repo.data.value
+        assertEquals(200L, saved.totalBalance)
+        assertEquals(20240331, saved.txns.last().nextRepeatDay)
+        assertEquals(saved, saved.postDueTransactions(20240229))
+    }
 
     @Test fun updateAndAwaitPersistsBeforeReturning() = runBlocking {
         val dao = MemoryDao()

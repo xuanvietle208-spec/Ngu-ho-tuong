@@ -100,7 +100,8 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
                 categoryId = category,
                 walletId = walletId,
                 toWalletId = if (transfer) toWalletId else null,
-                day = day
+                day = day,
+                recurring = recurring
             )
         }
         return true

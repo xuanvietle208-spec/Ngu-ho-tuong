@@ -11,6 +11,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.myapp.ui.rememberToday
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.myapp.ui.App
@@ -55,6 +58,21 @@ class MainActivity : ComponentActivity() {
                 if (appLock.locked) {
                     UnlockScreen(appLock)
                 } else if (appViewModel.ready) {
+                    val today = rememberToday()
+                    LaunchedEffect(today) {
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            appViewModel.observeSchedules(today)
+                        }
+                    }
+                    LaunchedEffect(appViewModel.scheduleError) {
+                        if (appViewModel.scheduleError) {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "Chưa lưu được giao dịch lặp. Kiểm tra dung lượng và mở lại ứng dụng.",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
                     androidx.compose.runtime.CompositionLocalProvider(LocalAppLock provides appLock) {
                         App(nav)
                     }

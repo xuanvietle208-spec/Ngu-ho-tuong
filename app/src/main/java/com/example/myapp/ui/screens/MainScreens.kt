@@ -866,7 +866,7 @@ fun TransactionsScreen() {
             if (vm.query.isNotEmpty()) AppIconButton(Icons.Rounded.Close, "Xóa tìm kiếm", { vm.query = "" }) else Spacer(Modifier.width(12.dp))
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Tất cả", "Chi tiêu", "Thu nhập", "Chuyển ví").forEachIndexed { i, s -> AppChip(s, vm.filter == i) { vm.filter = i } }
+            listOf("Tất cả", "Chi tiêu", "Thu nhập", "Chuyển ví", "Lặp tháng").forEachIndexed { i, s -> AppChip(s, vm.filter == i) { vm.filter = i } }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
@@ -880,6 +880,9 @@ fun TransactionsScreen() {
                     HeroStat(Icons.Rounded.SouthWest, "Thu", monthData.monthIncome.vndSigned(true), Modifier.weight(1f))
                     HeroStat(Icons.Rounded.NorthEast, "Chi", monthData.monthExpense.vndSigned(false), Modifier.weight(1f))
                 }
+            }
+            if (vm.filter == 4) {
+                Text("Chọn giao dịch gốc để xem kỳ tới hoặc dừng lịch lặp.", style = AppType.body, color = c.textMuted)
             }
             if (list.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -898,13 +901,23 @@ fun TransactionsScreen() {
             }
         }
     }
-    vm.selectedTxn?.let { t ->
+    vm.selectedTxn?.let { selected ->
+        val t = data.txns.find { it.id == selected.id } ?: selected
         AlertDialog(
             onDismissRequest = { vm.selectedTxn = null },
             icon = { Icon(Icons.Rounded.CalendarMonth, null) },
             title = { Text(t.title) },
             text = {
-                Text("${t.amount.vnd()} · ${data.walletName(t.walletId)}\nNgày hiện tại: ${FinanceDate.format(t.day)}")
+                Column {
+                    Text("${t.amount.vnd()} · ${data.walletName(t.walletId)} · ${FinanceDate.format(t.day)}")
+                    t.nextRepeatDay?.let { due ->
+                        val label = if (due <= today) "Kỳ đang chờ" else "Kỳ tiếp theo"
+                        Text("$label · ${FinanceDate.format(due)}", style = AppType.bodyBold)
+                        if (due <= today) Text("App sẽ thử lại khi số dư thay đổi.", style = AppType.body)
+                        Text("Sửa ngày sẽ đặt lại lịch. Dừng lặp vẫn giữ lịch sử.", style = AppType.body)
+                        TextButton({ vm.stopSchedule(t) }) { Text("Dừng lặp hằng tháng") }
+                    }
+                }
             },
             confirmButton = {
                 TextButton({
@@ -946,7 +959,10 @@ fun TransactionsScreen() {
             onDismissRequest = { vm.toDelete = null },
             icon = { Icon(Icons.Rounded.Delete, null) },
             title = { Text("Xóa giao dịch?") },
-            text = { Text("“${t.title} · ${t.amount.vnd()}” sẽ bị xóa và số dư ví ${data.walletName(t.walletId)} được hoàn lại. Không thể hoàn tác thao tác này.") },
+            text = {
+                val extra = if (t.nextRepeatDay != null) " Lịch lặp cũng sẽ dừng." else ""
+                Text("Xóa “${t.title} · ${t.amount.vnd()}” và cập nhật lại số dư ví.$extra Không thể hoàn tác.")
+            },
             confirmButton = { TextButton({ vm.confirmDelete() }) { Text("Xóa", color = c.expense) } },
             dismissButton = { TextButton({ vm.toDelete = null }) { Text("Hủy") } },
         )

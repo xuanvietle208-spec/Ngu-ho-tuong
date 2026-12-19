@@ -28,6 +28,7 @@ import com.example.myapp.domain.ExportFormat
 import com.example.myapp.domain.ExportReport
 import com.example.myapp.domain.FinanceExport
 import com.example.myapp.domain.MonthlyExpense
+import com.example.myapp.domain.stopRepeating
 
 class OverviewViewModel(
     finance: FinanceRepository,
@@ -290,15 +291,16 @@ class ReportViewModel(
 
 class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel() {
     val data = finance.data
-    var filter by mutableIntStateOf(0) // 0 tất cả, 1 chi, 2 thu, 3 chuyển ví
+    var filter by mutableIntStateOf(0) // 0 tất cả, 1 chi, 2 thu, 3 chuyển ví, 4 lịch tháng
     var query by mutableStateOf("")
     var selectedTxn by mutableStateOf<Txn?>(null)
     var editingDateTxn by mutableStateOf<Txn?>(null)
     var toDelete by mutableStateOf<Txn?>(null)
 
     fun visible(d: FinanceData): List<Txn> {
-        val type = listOf(null, TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER)[filter]
+        val type = listOf(null, TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER).getOrNull(filter)
         return d.recentFirst
+            .filter { filter != 4 || it.nextRepeatDay != null }
             .filter { type == null || it.type == type }
             .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
     }
@@ -316,6 +318,11 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
         }
 
         editingDateTxn = null
+    }
+
+    fun stopSchedule(txn: Txn) {
+        finance.update { data -> if (txn in data.txns) data.stopRepeating(txn.id) else data }
+        selectedTxn = null
     }
 
     fun confirmDelete() {

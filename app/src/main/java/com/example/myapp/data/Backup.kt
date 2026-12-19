@@ -71,7 +71,7 @@ class BackupPayload(
  */
 object BackupCodec {
     /** Phiên bản định dạng; tăng khi đổi cấu trúc trường. */
-    const val SCHEMA = 1
+    const val SCHEMA = 2
 
     /**
      * Chuyển dữ liệu trên máy thành bản sao lưu. Kiểm tra như khi khôi phục, để dữ liệu hỏng
@@ -96,6 +96,7 @@ object BackupCodec {
                     put("amount", t.amount)
                     put("type", t.type.name)
                     put("day", t.day)
+                    t.nextRepeatDay?.let { put("nextRepeatDay", it) }
                 },
             )
         },
@@ -135,6 +136,7 @@ object BackupCodec {
                 amount = it.long("amount"),
                 type = it.enum("type"),
                 day = it.int("day"),
+                nextRepeatDay = if ("nextRepeatDay" in it) it.int("nextRepeatDay") else null,
             )
         },
         budgets = payload.budgets.ordered().map { Budget(it.str("categoryId"), it.long("limit")) },
@@ -173,6 +175,11 @@ object BackupCodec {
                 require(it in walletIds) { "giao dịch ${t.id} chuyển tới ví '$it' không tồn tại" }
             }
             require(FinanceDate.isValid(t.day)) { "giao dịch ${t.id} có ngày không hợp lệ (${t.day})" }
+            t.nextRepeatDay?.let { due ->
+                require(t.amount > 0 && FinanceDate.isValid(due) && due > t.day) {
+                    "Lịch lặp của giao dịch ${t.id} không hợp lệ"
+                }
+            }
             if (t.type == TxType.TRANSFER) {
                 require(t.toWalletId != null) { "giao dịch chuyển ví ${t.id} thiếu ví đích" }
                 require(t.toWalletId != t.walletId) {

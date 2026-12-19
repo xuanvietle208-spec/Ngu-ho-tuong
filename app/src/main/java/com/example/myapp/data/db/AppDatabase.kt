@@ -34,6 +34,7 @@ data class WalletEntity(@PrimaryKey val id: String, val pos: Int, val name: Stri
 data class TxnEntity(
     @PrimaryKey val id: Long, val pos: Int, val title: String, val categoryId: String,
     val walletId: String, val toWalletId: String?, val amount: Long, val type: String, val day: Int,
+    val nextRepeatDay: Int? = null,
 )
 
 @Entity(tableName = "budgets")
@@ -111,6 +112,13 @@ abstract class DataDao {
     }
 }
 
+// Hai database dùng chung TxnEntity nhưng có phiên bản khác nhau.
+internal class AddMonthlySchedule(from: Int) : Migration(from, from + 1) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE txns ADD COLUMN nextRepeatDay INTEGER")
+    }
+}
+
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `users` (`email` TEXT NOT NULL, `name` TEXT NOT NULL, `salt` TEXT NOT NULL, `hash` TEXT NOT NULL, PRIMARY KEY(`email`))")
@@ -130,7 +138,7 @@ interface UserDao {
         GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class,
         UserEntity::class, CategoryEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -141,7 +149,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "finance.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, AddMonthlySchedule(3))
                 .fallbackToDestructiveMigration(true)
                 .build().also { instance = it }
         }
@@ -154,7 +162,7 @@ abstract class AppDatabase : RoomDatabase() {
         WalletEntity::class, TxnEntity::class, BudgetEntity::class, GoalEntity::class,
         GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class, CategoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class DataDatabase : RoomDatabase() {
@@ -189,6 +197,7 @@ abstract class DataDatabase : RoomDatabase() {
                     DataDatabase::class.java,
                     fileName
                 )
+                    .addMigrations(AddMonthlySchedule(2))
                     .fallbackToDestructiveMigration(true)
                     .build()
             }

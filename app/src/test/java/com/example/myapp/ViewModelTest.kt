@@ -147,6 +147,21 @@ class ViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 
+    @Test fun recurringSwitchCreatesScheduleAndCanBeStopped() {
+        val repo = FakeFinance()
+        val vm = AddTxnViewModel(repo, TxType.INCOME)
+        vm.recurring = true
+        vm.onAmount("120000")
+        assertTrue(vm.save())
+        val history = com.example.myapp.ui.viewmodel.TransactionsViewModel(repo)
+        history.filter = 4
+        val scheduled = history.visible(repo.data.value).single()
+        assertTrue(scheduled.nextRepeatDay!! > scheduled.day)
+        history.stopSchedule(scheduled)
+        assertTrue(history.visible(repo.data.value).isEmpty())
+        assertEquals(scheduled.id, repo.data.value.txns.first().id)
+    }
+
     @Test fun addTxnRejectsEmptyAmount() {
         val repo = FakeFinance()
         val vm = AddTxnViewModel(repo, TxType.EXPENSE)
