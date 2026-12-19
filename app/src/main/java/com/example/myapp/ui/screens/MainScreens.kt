@@ -83,6 +83,9 @@ import androidx.compose.material3.AlertDialog
 import com.example.myapp.ui.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -167,21 +170,64 @@ private val tabs = listOf(
 fun MainScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        Box(Modifier.weight(1f)) {
-            when (nav.tab) {
-                0 -> OverviewScreen()
-                1 -> ReportScreen()
-                2 -> TransactionsScreen()
-                3 -> GroupsScreen()
-                else -> AccountScreen()
+    val wide = com.example.myapp.ui.isWideScreen()
+    val body: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+        when (nav.tab) {
+            0 -> OverviewScreen()
+            1 -> ReportScreen()
+            2 -> TransactionsScreen()
+            3 -> GroupsScreen()
+            else -> AccountScreen()
+        }
+        val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+        when (nav.tab) {
+            2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
+            3 -> AppFab({ nav.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
+        }
+    }
+    @Composable
+    fun tabLabel(text: String) {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, 1.3f))) {
+            Text(text, style = AppType.labelMedium.copy(fontSize = 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false)
+        }
+    }
+    if (wide) {
+        // Màn rộng: thanh điều hướng dọc bên trái, nội dung giữ bề rộng đọc được ở giữa phần còn lại.
+        val tint = with(LocalDensity.current) { 360.dp.toPx() }
+        Row(
+            Modifier.fillMaxSize().background(
+                if (nav.tab == 0) Brush.verticalGradient(listOf(c.primaryDeep, c.bg), startY = 0f, endY = tint)
+                else Brush.verticalGradient(listOf(c.bg, c.bg))
+            )
+        ) {
+            NavigationRail(containerColor = c.card, contentColor = c.textMuted) {
+                Spacer(Modifier.weight(1f))
+                tabs.indices.forEach { i ->
+                    val t = tabs[i]
+                    val on = nav.tab == i
+                    NavigationRailItem(
+                        selected = on,
+                        onClick = { nav.tab = i },
+                        icon = { BrandIcon(t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted) },
+                        label = { tabLabel(t.label) },
+                        alwaysShowLabel = true,
+                        colors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = c.primary, selectedTextColor = c.primary, indicatorColor = Color.Transparent,
+                            unselectedIconColor = c.textMuted, unselectedTextColor = c.textMuted,
+                        ),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
             }
-            val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-            when (nav.tab) {
-                2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
-                3 -> AppFab({ nav.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = com.example.myapp.ui.CONTENT_MAX_WIDTH).fillMaxSize()) { body() }
             }
         }
+        return
+    }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        Box(Modifier.weight(1f)) { body() }
         NavigationBar(containerColor = c.card, tonalElevation = 0.dp) {
             @Composable
             fun item(i: Int) {
@@ -191,12 +237,7 @@ fun MainScreen() {
                     selected = on,
                     onClick = { nav.tab = i },
                     icon = { BrandIcon(t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted) },
-                    label = {
-                        val d = LocalDensity.current
-                        CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, 1.3f))) {
-                            Text(t.label, style = AppType.labelMedium.copy(fontSize = 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false)
-                        }
-                    },
+                    label = { tabLabel(t.label) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = c.primary, selectedTextColor = c.primary, indicatorColor = Color.Transparent,
                         unselectedIconColor = c.textMuted, unselectedTextColor = c.textMuted,
