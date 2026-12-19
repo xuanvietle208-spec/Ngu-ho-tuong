@@ -960,6 +960,8 @@ fun AccountScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { AccountViewModel(finance, auth, settings) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val today = rememberToday()
+    val monthCount = remember(data, today) { data.forMonth(today).txns.size }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val dark = settings.darkMode ?: androidx.compose.foundation.isSystemInDarkTheme()
     val chev: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted) }
@@ -979,7 +981,7 @@ fun AccountScreen() {
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeroStat(Icons.Rounded.AccountBalanceWallet, "Tổng số dư · ${data.wallets.size} ví", data.totalBalance.vnd(), Modifier.weight(1f))
-                    HeroStat(Icons.AutoMirrored.Rounded.ReceiptLong, "Giao dịch tháng 12", "${data.txns.size}", Modifier.weight(1f))
+                    HeroStat(Icons.AutoMirrored.Rounded.ReceiptLong, "Giao dịch tháng ${FinanceDate.month(today)}", monthCount.toString(), Modifier.weight(1f))
                 }
             }
             Text("Tài chính", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
