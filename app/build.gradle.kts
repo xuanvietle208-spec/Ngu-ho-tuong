@@ -42,6 +42,11 @@ android {
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
+    constraints {
+        implementation(libs.androidx.fragment) {
+            because("Activity Result requires Fragment 1.3.0 or newer when Play Services brings it in")
+        }
+    }
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.ui)
