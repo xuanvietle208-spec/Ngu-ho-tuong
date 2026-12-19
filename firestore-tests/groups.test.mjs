@@ -5,7 +5,7 @@
 //   npm install
 //   npm test
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 
 const env = await initializeTestEnvironment({
@@ -76,7 +76,8 @@ await seed();
 await t('thành viên không xóa được khoản chi', () => assertFails(deleteDoc(doc(binh, G + '/expenses/e1'))));
 await t('thành viên không xóa được nhóm', () => assertFails(deleteDoc(doc(binh, G))));
 await t('chưa đăng nhập không xóa được', () => assertFails(deleteDoc(doc(anon, G))));
-await t('chủ nhóm xóa dữ liệu con rồi nhóm trong một lô', async () => {
+await t('chủ nhóm đánh dấu đang xóa trước khi xóa', () => assertSucceeds(updateDoc(doc(an, G), { deletingAt: serverTimestamp() })));
+await t('chủ nhóm xóa dữ liệu con sau khi đánh dấu', async () => {
   const batch = writeBatch(an);
   batch.delete(doc(an, G + '/expenses/e1'));
   batch.delete(doc(an, G + '/payments/chi_0'));
@@ -84,7 +85,7 @@ await t('chủ nhóm xóa dữ liệu con rồi nhóm trong một lô', async ()
   batch.delete(doc(an, 'groupInvites/ABC123'));
   await assertSucceeds(batch.commit());
 });
-await t('chủ nhóm xóa nhóm', () => assertSucceeds(deleteDoc(doc(an, G))));
+await t('chủ nhóm xóa nhóm sau cùng', () => assertSucceeds(deleteDoc(doc(an, G))));
 
 console.log('Quy tắc cũ vẫn giữ');
 await seed();

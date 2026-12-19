@@ -25,6 +25,27 @@ service cloud.firestore {
                         get(/databases/$(database)/documents/sharedGroups/$(groupId)).data.memberUids;
       }
 
+      function groupPath() {
+        return /databases/$(database)/documents/sharedGroups/$(groupId);
+      }
+
+      // Bộ đếm sổ: mỗi lần ghi khoản chi hoặc thanh toán phải tăng ledgerRev của nhóm
+      // trong cùng giao dịch. Nhờ đó chủ nhóm biết sổ có đổi giữa lúc kiểm tra công nợ
+      // và lúc mời thành viên ra hay không.
+      function bumped() {
+        return getAfter(groupPath()).data.get('ledgerRev', 0)
+            == get(groupPath()).data.get('ledgerRev', 0) + 1;
+      }
+
+      // Nhóm đang bị xóa dở thì không ghi thêm dữ liệu
+      function deleting() {
+        return 'deletingAt' in get(groupPath()).data;
+      }
+
+      function live() {
+        return !deleting();
+      }
+
       // Chủ nhóm, dùng khi xóa hẳn nhóm cùng dữ liệu con
       function groupOwner() {
         return signedIn() && request.auth.uid ==
@@ -36,6 +57,8 @@ service cloud.firestore {
 
         allow create, update: if member()
 
+            && live()
+
             && uid == request.auth.uid
 
             && request.resource.data.keys().hasOnly(['name'])
@@ -46,7 +69,7 @@ service cloud.firestore {
 
             && request.resource.data.name.size() <= 40;
 
-        allow delete: if groupOwner();
+        allow delete: if groupOwner() && deleting();
       }
 
       match /payments/{pid} {
@@ -128,15 +151,19 @@ service cloud.firestore {
         allow read: if member();
 
         allow create: if member()
-            && valid(request.resource.data);
+            && live()
+            && valid(request.resource.data)
+            && bumped();
 
         allow update: if member()
+            && live()
             && canResolve(
                     resource.data,
                         request.resource.data
-            );
+            )
+            && bumped();
 
-        allow delete: if groupOwner();
+        allow delete: if groupOwner() && deleting();
       }
 
       match /expenses/{expenseId} {
@@ -189,10 +216,18 @@ service cloud.firestore {
         allow read: if member();
 
         allow create: if member()
-            && validExpense(request.resource.data);
+            && live()
+            && validExpense(request.resource.data)
+            && bumped();
 
+        // Chỉ hủy được khoản chi mà người trả và mọi người cùng chia vẫn còn trong nhóm;
+        // nếu không, hủy sau khi ai đó rời nhóm sẽ làm phát sinh nợ không thanh toán được.
         allow update: if member()
+            && live()
+            && bumped()
             && resource.data.author == request.auth.uid
+            && get(groupPath()).data.memberUids.hasAll(resource.data.participants)
+            && resource.data.paidBy in get(groupPath()).data.memberUids
 
             && !('voidedAt' in resource.data)
 
@@ -204,7 +239,7 @@ service cloud.firestore {
                 && request.resource.data.voidedAt
                     == request.time;
 
-        allow delete: if groupOwner();
+        allow delete: if groupOwner() && deleting();
       }
 
       // Chỉ thành viên được đọc nhóm
@@ -296,6 +331,7 @@ service cloud.firestore {
         let gone = old.memberUids.removeAll(d.memberUids);
 
         return request.auth.uid == old.ownerUid
+            && !('deletingAt' in old)
             && d.diff(old)
             .affectedKeys()
             .hasOnly([
@@ -313,6 +349,7 @@ service cloud.firestore {
       // Chủ nhóm đổi tên nhóm
       allow update: if signedIn()
           && request.auth.uid == resource.data.ownerUid
+          && !('deletingAt' in resource.data)
           && request.resource.data
           .diff(resource.data)
           .affectedKeys()
@@ -374,9 +411,32 @@ service cloud.firestore {
               )
           );
 
-      // Chỉ chủ nhóm được xóa nhóm
+      // Thành viên tăng bộ đếm sổ khi ghi khoản chi hoặc thanh toán (chỉ tăng đúng 1)
+      allow update: if signedIn()
+          && request.auth.uid in resource.data.memberUids
+          && !('deletingAt' in resource.data)
+          && request.resource.data
+          .diff(resource.data)
+          .affectedKeys()
+          .hasOnly(['ledgerRev'])
+          && request.resource.data.ledgerRev is int
+          && request.resource.data.ledgerRev == resource.data.get('ledgerRev', 0) + 1;
+
+      // Chủ nhóm đánh dấu nhóm đang bị xóa. Bước này làm trước; từ đó nhóm không
+      // ghi thêm được và chủ nhóm có thể xóa tiếp dữ liệu con nếu bị gián đoạn.
+      allow update: if signedIn()
+          && request.auth.uid == resource.data.ownerUid
+          && !('deletingAt' in resource.data)
+          && request.resource.data
+          .diff(resource.data)
+          .affectedKeys()
+          .hasOnly(['deletingAt'])
+          && request.resource.data.deletingAt == request.time;
+
+      // Chỉ chủ nhóm được xóa nhóm, và chỉ sau khi đã đánh dấu đang xóa
       allow delete: if signedIn()
-          && request.auth.uid == resource.data.ownerUid;
+          && request.auth.uid == resource.data.ownerUid
+          && 'deletingAt' in resource.data;
     }
 
     // =========================
