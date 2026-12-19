@@ -3,29 +3,18 @@
 package com.example.myapp.ui.screens
 
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import com.example.myapp.ui.PastelBadge
-import com.example.myapp.ui.pastelFor
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.navigation.Route
 import com.example.myapp.ui.viewmodel.appViewModel
 import com.example.myapp.domain.Catalog
 import com.example.myapp.ui.viewmodel.GroupsViewModel
-import com.example.myapp.ui.viewmodel.GroupDetailViewModel
-import com.example.myapp.ui.viewmodel.AddGroupExpenseViewModel
-import com.example.myapp.ui.viewmodel.AddGroupViewModel
 import com.example.myapp.ui.viewmodel.JoinGroupViewModel
-import com.example.myapp.ui.ListRow
-import com.example.myapp.ui.SmallButton
-import androidx.compose.material.icons.rounded.Receipt
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -40,11 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.NorthEast
-import androidx.compose.material.icons.rounded.SouthWest
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import com.example.myapp.ui.Icon
 import androidx.compose.material3.Text
@@ -67,12 +52,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import com.example.myapp.ui.AppChip
 import com.example.myapp.ui.AppField
-import com.example.myapp.ui.AppFab
-import com.example.myapp.ui.BtnStyle
-import com.example.myapp.ui.CategoryGrid
-import com.example.myapp.ui.Divider
-import com.example.myapp.ui.HeroStat
-import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.SectionHeader
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
@@ -111,7 +90,6 @@ import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -122,15 +100,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
-
-@Composable
-private fun MemberAvatar(name: String, index: Int) {
-    val c = AppTheme.colors
-    val (bg, fg) = pastelFor(name)
-    Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-        Text(name.first().uppercase(), style = AppType.titleCard, color = fg)
-    }
-}
 
 /** Nút viên thuốc nền trắng, icon và chữ xanh, dùng cho hai việc chính ở màn Nhóm. */
 @Composable
@@ -160,16 +129,6 @@ private fun GroupCard(name: String, subtitle: String, onClick: () -> Unit, foote
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = footer)
-    }
-}
-
-/** Ô số liệu nền trắng, chỉ số tiền mang màu. */
-@Composable
-private fun GroupStat(label: String, value: String, color: Color, modifier: Modifier) {
-    val c = AppTheme.colors
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(c.card).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text(label, style = AppType.caption, color = c.textMuted, maxLines = 1)
-        Text(value, style = AppType.bodyBold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -208,13 +167,8 @@ fun GroupsScreen() {
     val nav = LocalNav.current
 
     val vm = appViewModel {
-        GroupsViewModel(
-            finance,
-            sharedGroups
-        )
+        GroupsViewModel(sharedGroups)
     }
-
-    val data by vm.data.collectAsStateWithLifecycle()
 
     val onlineState by vm.onlineGroups
         .collectAsStateWithLifecycle(
@@ -232,19 +186,10 @@ fun GroupsScreen() {
     // Đồng hồ chạy đúng lúc yêu cầu kế tiếp hết hạn, để số trên thẻ tự giảm mà không cần tải lại.
     val now = rememberClockUntilNextExpiry(inbox.invites)
 
-    val validGroups = data.groups.filter {
-        it.dataError() == null
-    }
-
-    val invalidGroups = data.groups.filter {
-        it.dataError() != null
-    }
-
     Column(Modifier.fillMaxSize()) {
         TopBar("Nhóm")
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader("Nhóm trực tuyến")
-            // Hai việc chính của nhóm trực tuyến đặt ngang hàng, nền trắng như các nút ở trang chủ
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Hai việc chính của nhóm đặt ngang hàng, nền trắng như các nút ở trang chủ
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupAction(Icons.Rounded.GroupAdd, "Tạo nhóm", Modifier.weight(1f), vm::openOnlineGroupDialog)
                 GroupAction(Icons.Rounded.QrCodeScanner, "Nhập mã mời", Modifier.weight(1f)) { nav.push(Route.JoinGroup) }
@@ -258,7 +203,7 @@ fun GroupsScreen() {
                 is SharedGroupsState.Error -> Notice(state.message, error = true)
                 is SharedGroupsState.Success -> {
                     if (state.groups.isEmpty()) {
-                        GroupEmpty("Chưa có nhóm trực tuyến", "Tạo nhóm hoặc nhập mã mời để cùng chia tiền với bạn bè.")
+                        GroupEmpty("Chưa có nhóm nào", "Tạo nhóm hoặc nhập mã mời để cùng chia tiền với bạn bè.")
                     }
                     // Nhóm đang xóa dở: thành viên không còn thấy; chủ nhóm vẫn thấy để xóa nốt
                     state.groups.filter { !it.deleting || it.isOwner(inbox.uid) }.forEach { group ->
@@ -283,45 +228,6 @@ fun GroupsScreen() {
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.primary, modifier = Modifier.size(20.dp))
                         }
                     }
-                }
-            }
-
-            SectionHeader("Nhóm trên thiết bị")
-            if (validGroups.isNotEmpty()) {
-                val all = validGroups.map { it.balances()[Catalog.ME] ?: 0L }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GroupStat("Được nhận", all.filter { it > 0 }.sum().vnd(), c.income, Modifier.weight(1f))
-                    GroupStat("Cần trả", (-all.filter { it < 0 }.sum()).vnd(), c.expense, Modifier.weight(1f))
-                }
-            }
-            if (data.groups.isEmpty()) {
-                GroupEmpty("Chưa có nhóm trên thiết bị", "Bấm Tạo nhóm ở góc dưới để chia tiền chuyến đi, nhà trọ, bữa ăn…")
-            }
-            for (invalidGroup in invalidGroups) {
-                Notice("${invalidGroup.name}: ${invalidGroup.dataError()}. Nhóm này chưa được tính vào tổng công nợ.", error = true)
-            }
-            for (g in validGroups) {
-                val mine = g.balances()[Catalog.ME] ?: 0L
-                GroupCard(
-                    name = g.name,
-                    subtitle = "${g.members.size} thành viên · tổng ${g.total.vnd()}",
-                    onClick = { nav.push(Route.GroupDetail(g.id)) },
-                ) {
-                    Row(Modifier.weight(1f)) {
-                        g.members.take(4).forEachIndexed { i, m ->
-                            val (bg, fg) = pastelFor(m.name)
-                            Box(
-                                Modifier.offset(x = (-8 * i).dp).size(28.dp).clip(CircleShape).background(c.card).padding(2.dp).clip(CircleShape).background(bg),
-                                contentAlignment = Alignment.Center,
-                            ) { Text(m.name.first().uppercase(), style = AppType.caption, color = fg) }
-                        }
-                    }
-                    val (bg, fg, label) = when {
-                        mine > 0 -> Triple(c.incomeContainer, c.income, "Bạn được nhận ${mine.vnd()}")
-                        mine < 0 -> Triple(c.errorContainer, c.onErrorContainer, "Bạn cần trả ${(-mine).vnd()}")
-                        else -> Triple(c.containerHigh, c.textMuted, "Đã cân bằng")
-                    }
-                    Text(label, style = AppType.labelMedium, color = fg, modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
         }
@@ -371,306 +277,6 @@ fun GroupsScreen() {
                 }
             }
         )
-    }
-}
-
-// ---------------- S13 Chi tiết nhóm ----------------
-@Composable
-fun GroupDetailScreen(id: String) {
-    val c = AppTheme.colors
-    val nav = LocalNav.current
-    val vm = appViewModel { GroupDetailViewModel(finance, id) }
-    val data by vm.data.collectAsStateWithLifecycle()
-    val g = data.group(id) ?: return
-    val groupError = g.dataError()
-    if (groupError != null) {
-        Column(
-            Modifier.fillMaxSize()
-        ) {
-            TopBar(
-                "Chi tiết nhóm",
-                onBack = { nav.pop() }
-            )
-
-            Text(
-                groupError,
-                color = c.expense,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-        return
-    }
-    val balances = g.balances()
-    val suggestions = g.suggestions()
-    Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize()) {
-            TopBar(g.name, onBack = { nav.pop() }) {
-                GroupManageActions(
-                    name = g.name,
-                    deleteDetail = "Xóa nhóm ${g.name} cùng ${g.expenses.size} khoản chi và lịch sử thanh toán. Không khôi phục được.",
-                    error = vm.manageError,
-                    busy = false,
-                    onDismiss = vm::clearManageError,
-                    onRename = vm::rename,
-                    onDelete = {
-                        vm.delete().also { done -> if (done) nav.pop() }
-                    }
-                )
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
-                    Text("Tổng chi nhóm · ${g.members.size} thành viên · ${g.expenses.size} khoản", style = AppType.labelLarge, color = c.onHero)
-                    Text(g.total.vnd(), style = AppType.amountL, color = c.onHero, maxLines = 1)
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HeroStat(Icons.Rounded.Groups, "Phần của bạn", g.shareOf(Catalog.ME).vnd(), Modifier.weight(1f))
-                        HeroStat(Icons.Rounded.QrCodeScanner, "Mã mời", g.id.uppercase().padEnd(6, 'X').take(6), Modifier.weight(1f))
-                    }
-                }
-                AppCard(radius = 20.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PastelBadge(Icons.Rounded.SwapHoriz, "swap")
-                        Text("Gợi ý thanh toán", style = AppType.titleCard, color = c.text)
-                    }
-                    if (suggestions.isEmpty()) Text("Mọi người đã cân bằng, không cần chuyển thêm.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(top = 8.dp))
-                    vm.paymentError?.let { error ->
-                        Text(
-                            error,
-                            style = AppType.body,
-                            color = c.expense,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-
-                        SmallButton(
-                            "Đã hiểu",
-                            { vm.clearPaymentError() }
-                        )
-                    }
-                    for (t in suggestions) {
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("${g.memberName(t.from)} trả ${g.memberName(t.to)} ${t.amount.vnd()}", style = AppType.body, color = c.text, modifier = Modifier.weight(1f))
-                            SmallButton(
-                                "Đã trả",
-                                { vm.markPaid(g, t) },
-                                icon = Icons.Rounded.Check
-                            )
-                        }
-                    }
-                }
-                SectionHeader("Số dư thành viên")
-                AppCard(padding = 0.dp) {
-                    g.members.forEachIndexed { i, m ->
-                        val b = balances[m.id] ?: 0L
-                        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            MemberAvatar(m.name, i)
-                            Column(Modifier.weight(1f)) {
-                                Text(if (m.id == Catalog.ME) "${m.name} (bạn)" else m.name, style = AppType.bodyStrong, color = c.text)
-                                Text(when { b > 0 -> "Được nhận lại"; b < 0 -> "Còn nợ"; else -> "Đã cân bằng" }, style = AppType.body, color = c.textMuted)
-                            }
-                            Text(
-                                when { b > 0 -> b.vndSigned(true); b < 0 -> (-b).vndSigned(false); else -> "0 đ" },
-                                style = AppType.bodyBold, color = if (b > 0) c.income else if (b < 0) c.expense else c.textMuted,
-                            )
-                        }
-                    }
-                }
-                SectionHeader("Khoản chi")
-                AppCard(padding = 0.dp) {
-                    g.expenses.asReversed().forEach { e ->
-                        ListRow(Icons.Rounded.Receipt, e.title, "${g.memberName(e.paidBy)} trả · chia ${e.participants.size} người", Tone.Info) {
-                            Text(e.amount.vnd(), style = AppType.bodyBold, color = c.text)
-                        }
-                    }
-                }
-            }
-        }
-        AppFab({ nav.push(Route.AddGroupExpense(id)) }, Modifier.align(Alignment.BottomEnd).padding(16.dp), label = "Thêm khoản chi")
-    }
-}
-
-// ---------------- S14 Thêm chi chung ----------------
-@Composable
-fun AddGroupExpenseScreen(id: String) {
-    val c = AppTheme.colors
-    val nav = LocalNav.current
-    val vm = appViewModel { AddGroupExpenseViewModel(finance, id) }
-    val g = vm.group ?: return
-    if (g.dataError() != null) {
-        Column(Modifier.fillMaxSize()) {
-
-            TopBar(
-                "Thêm khoản chi",
-                onBack = { nav.pop() }
-            )
-
-            Text(
-                "Dữ liệu nhóm không hợp lệ",
-                color = c.expense,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-
-        return
-    }
-    val sel = vm.selected
-    val amountVal = vm.amountValue
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        TopBar("Thêm khoản chi", onBack = { nav.pop() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppField("Nội dung", vm.title, { vm.title = it }, placeholder = "Ví dụ: Tiền khách sạn", error = vm.titleError)
-            AppField("Số tiền (đ)", vm.amount, vm::onAmount, placeholder = "0", keyboardType = KeyboardType.Number,
-                error = vm.amountError)
-            Text("Ai trả?", style = AppType.label, color = c.textMuted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { g.members.forEach { AppChip(it.name, vm.paidBy == it.id) { vm.paidBy = it.id } } }
-            Text("Chia cho", style = AppType.label, color = c.textMuted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                g.members.forEach { m ->
-                    AppChip(m.name, m.id in sel) { vm.toggle(m.id) }
-                }
-            }
-            if (vm.selectionError) Text("Chọn ít nhất một người", style = AppType.caption, color = c.expense)
-            if (sel.isNotEmpty() && amountVal > 0L) {
-                val shares = g.splitAmount(
-                    amount = amountVal,
-                    participants = sel
-                )
-
-                AppCard(
-                    fill = c.primaryTint,
-                    border = false,
-                    radius = 16.dp,
-                    padding = 12.dp
-                ) {
-
-                    Text(
-                        "Chi tiết chia tiền",
-                        style = AppType.bodyStrong,
-                        color = c.onTint
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    shares.forEach { (memberId, share) ->
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement =
-                                Arrangement.SpaceBetween
-                        ) {
-
-                            Text(
-                                g.memberName(memberId),
-                                style = AppType.body,
-                                color = c.onTint
-                            )
-
-                            Text(
-                                share.vnd(),
-                                style = AppType.bodyStrong,
-                                color = c.onTint
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Column(Modifier.padding(20.dp)) {
-            vm.saveError?.let { error ->
-
-                Text(
-                    error,
-                    style = AppType.body,
-                    color = c.expense,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-            }
-            AppButton("Lưu khoản chi", { if (vm.save()) nav.pop() })
-        }
-    }
-}
-
-// ---------------- Tạo nhóm ----------------
-@Composable
-fun AddGroupScreen() {
-    val c = AppTheme.colors
-    val nav = LocalNav.current
-
-    val vm = appViewModel {
-        AddGroupViewModel(finance, auth)
-    }
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(c.bg)
-    ) {
-
-        TopBar(
-            "Tạo nhóm",
-            onBack = { nav.pop() }
-        )
-
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-
-            verticalArrangement =
-                Arrangement.spacedBy(16.dp)
-        ) {
-
-            AppField(
-                label = "Tên nhóm",
-                value = vm.name,
-                onChange = vm::onName,
-                placeholder = "Ví dụ: Đi Sapa",
-                error = vm.nameError
-            )
-
-            Text(
-                "Người tạo: ${vm.ownerName}",
-                style = AppType.bodyBold,
-                color = c.text
-            )
-
-            AppField(
-                label = "Thành viên",
-                value = vm.members,
-                onChange = vm::onMembers,
-                placeholder = "Bình, Chi, Dũng",
-                helper = "Ngăn cách bằng dấu phẩy. Bạn đã được thêm tự động."
-            )
-
-            Text(
-                "Tổng số thành viên: ${vm.parseMembers().size + 1}",
-                style = AppType.body,
-                color = c.textMuted
-            )
-
-            vm.saveError?.let { error ->
-
-                Text(
-                    error,
-                    style = AppType.body,
-                    color = c.expense
-                )
-            }
-        }
-
-        Column(
-            Modifier.padding(20.dp)
-        ) {
-
-            AppButton(
-                "Tạo nhóm",
-                {
-                    if (vm.save()) {
-                        nav.pop()
-                    }
-                }
-            )
-        }
     }
 }
 

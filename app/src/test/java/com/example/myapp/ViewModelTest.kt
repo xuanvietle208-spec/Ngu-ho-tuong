@@ -27,10 +27,6 @@ import org.junit.Test
 import com.example.myapp.domain.ReportPeriod
 import com.example.myapp.ui.viewmodel.ReportViewModel
 import com.example.myapp.ui.viewmodel.PlanViewModel
-import com.example.myapp.ui.viewmodel.GroupDetailViewModel
-import com.example.myapp.ui.viewmodel.AddGroupExpenseViewModel
-import com.example.myapp.ui.viewmodel.AddGroupViewModel
-import com.example.myapp.domain.Catalog
 import com.example.myapp.ui.viewmodel.JoinGroupViewModel
 import com.example.myapp.data.SharedGroupRepository
 import com.example.myapp.data.SharedGroupsState
@@ -693,180 +689,6 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectRepeatedPaymentClick() {
-
-        val repo = FakeFinance()
-
-        val vm = GroupDetailViewModel(
-            repo,
-            "dalat"
-        )
-
-        val group = repo.data.value.group("dalat")!!
-
-        val transfer = group.suggestions().first()
-
-        assertTrue(vm.markPaid(group, transfer))
-
-        val afterFirstPayment = repo.data.value
-
-        assertFalse(vm.markPaid(group, transfer))
-
-        assertEquals(
-            afterFirstPayment,
-            repo.data.value
-        )
-
-        assertTrue(vm.paymentError != null)
-    }
-
-    @Test
-    fun rejectRepeatedExpenseSave() {
-
-        val repo = FakeFinance()
-
-        val vm = AddGroupExpenseViewModel(
-            repo,
-            "dalat"
-        )
-
-        vm.title = "Ăn tối"
-        vm.onAmount("300000")
-
-        assertTrue(vm.save())
-
-        val afterFirstSave = repo.data.value
-
-        assertFalse(vm.save())
-
-        assertEquals(
-            afterFirstSave,
-            repo.data.value
-        )
-    }
-
-    @Test
-    fun createGroupUsesLoggedInUser() {
-
-        val repo = FakeFinance()
-        val auth = FakeAuth()
-
-        auth.session.value = Session(
-            uid = "user123",
-            name = "Nguyễn Văn Nam",
-            email = "nam@example.com"
-        )
-
-        val vm = AddGroupViewModel(repo, auth)
-
-        vm.onName("Đi du lịch")
-        vm.onMembers("Bình, Chi")
-
-        assertTrue(vm.save())
-
-        val created = repo.data.value.groups.last()
-
-        assertEquals(
-            "Nguyễn Văn Nam",
-            created.memberName(Catalog.ME)
-        )
-
-        assertEquals(3, created.members.size)
-    }
-
-    @Test
-    fun rejectCreateGroupWithoutLogin() {
-
-        val repo = FakeFinance()
-        val auth = FakeAuth()
-
-        val vm = AddGroupViewModel(repo, auth)
-
-        vm.onName("Đi chơi")
-
-        assertFalse(vm.save())
-
-        assertEquals(
-            "Vui lòng đăng nhập lại",
-            vm.saveError
-        )
-
-        assertEquals(SampleData, repo.data.value)
-    }
-
-    @Test
-    fun parseGroupMembersCorrectly() {
-
-        val vm = AddGroupViewModel(
-            FakeFinance(),
-            FakeAuth()
-        )
-
-        vm.onMembers(" Bình, Chi, , Dũng,   ")
-
-        assertEquals(
-            listOf("Bình", "Chi", "Dũng"),
-            vm.parseMembers()
-        )
-    }
-
-    @Test
-    fun rejectRepeatedCreateGroup() {
-
-        val repo = FakeFinance()
-        val auth = FakeAuth()
-
-        auth.session.value = Session(
-            "user123",
-            "Nguyễn Văn Nam",
-            "nam@example.com"
-        )
-
-        val vm = AddGroupViewModel(repo, auth)
-
-        vm.onName("Đi chơi")
-        vm.onMembers("Bình, Chi")
-
-        assertTrue(vm.save())
-
-        val afterFirstSave = repo.data.value
-
-        assertFalse(vm.save())
-
-        assertEquals(
-            afterFirstSave,
-            repo.data.value
-        )
-    }
-
-    @Test
-    fun differentGroupsHaveDifferentIds() {
-
-        val repo = FakeFinance()
-        val auth = FakeAuth()
-
-        auth.session.value = Session(
-            "user123",
-            "Nguyễn Văn Nam",
-            "nam@example.com"
-        )
-
-        val first = AddGroupViewModel(repo, auth)
-        first.onName("Nhóm 1")
-        assertTrue(first.save())
-
-        val second = AddGroupViewModel(repo, auth)
-        second.onName("Nhóm 2")
-        assertTrue(second.save())
-
-        val groups = repo.data.value.groups.takeLast(2)
-
-        assertTrue(
-            groups[0].id != groups[1].id
-        )
-    }
-
-    @Test
     fun validInviteCode() {
         val vm = JoinGroupViewModel(FakeInvites())
 
@@ -924,7 +746,6 @@ class ViewModelTest {
         val shared = FakeSharedGroupRepository()
 
         val vm = GroupsViewModel(
-            FakeFinance(),
             shared
         )
 
@@ -950,7 +771,6 @@ class ViewModelTest {
         val shared = FakeSharedGroupRepository()
 
         val vm = GroupsViewModel(
-            FakeFinance(),
             shared
         )
 
@@ -969,7 +789,6 @@ class ViewModelTest {
         val shared = FakeSharedGroupRepository()
 
         val vm = GroupsViewModel(
-            FakeFinance(),
             shared
         )
 
@@ -989,7 +808,6 @@ class ViewModelTest {
         shared.createError = "Không có quyền truy cập"
 
         val vm = GroupsViewModel(
-            FakeFinance(),
             shared
         )
 
@@ -1012,7 +830,6 @@ class ViewModelTest {
         val shared = FakeSharedGroupRepository()
 
         val vm = GroupsViewModel(
-            FakeFinance(),
             shared
         )
 
@@ -1024,27 +841,6 @@ class ViewModelTest {
         assertFalse(vm.onlineDialogOpen)
         assertEquals("", vm.onlineGroupName)
         assertEquals(0, shared.createCount)
-    }
-
-    @Test
-    fun onlineGroupDoesNotChangeLocalData() {
-        val local = FakeFinance()
-        val shared = FakeSharedGroupRepository()
-
-        val vm = GroupsViewModel(
-            local,
-            shared
-        )
-
-        vm.openOnlineGroupDialog()
-        vm.onOnlineGroupName("Nhóm trực tuyến")
-
-        vm.createOnlineGroup()
-
-        assertEquals(
-            SampleData,
-            local.data.value
-        )
     }
 
     @Test
