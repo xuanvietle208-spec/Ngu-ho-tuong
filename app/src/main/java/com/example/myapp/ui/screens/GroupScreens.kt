@@ -1017,7 +1017,8 @@ fun OnlineGroupDetailScreen(id: String) {
                         )
                     }
 
-                    if (group.isOwner(state.viewerUid)) {
+                    // Nhóm đang xóa dở: không mời thêm, không duyệt yêu cầu
+                    if (group.isOwner(state.viewerUid) && !group.deleting) {
                         item {
                             val inviteVm = appViewModel {
 
