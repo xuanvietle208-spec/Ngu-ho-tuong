@@ -1,12 +1,15 @@
 package com.example.myapp.data
 
+import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.snapshots
 import java.security.SecureRandom
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -49,6 +52,8 @@ interface GroupInviteRepository {
     )
 }
 
+internal const val INVITE_TTL_MS = 600_000L
+
 internal object InviteCode {
     private const val ALPHABET =
         "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -73,13 +78,182 @@ internal object InviteCode {
     }
 }
 
-class FirestoreGroupInviteRepository(
-    private val db: FirebaseFirestore,
-    private val auth: AuthRepository
-) : GroupInviteRepository {
+internal data class InboxSnapshot(
+    val fromCacheOrPending: Boolean,
+    val invites: List<GroupInvite>
+)
+
+internal data class InviteGroupState(
+    val ownerUid: String?,
+    val activeInviteCode: String?
+)
+
+internal interface InviteTx {
+    fun getInvite(code: String): GroupInvite?
+    fun getGroup(groupId: String): InviteGroupState?
+    fun createInvite(code: String, groupId: String, ownerUid: String)
+    fun requestInvite(code: String, requesterUid: String, requesterName: String)
+    fun deleteInvite(code: String)
+    fun setActiveInviteCode(groupId: String, code: String)
+    fun clearActiveInviteCode(groupId: String)
+    fun approveMember(
+        groupId: String,
+        memberUid: String,
+        lastInviteCode: String,
+        clearActiveInviteCode: Boolean
+    )
+}
+
+internal interface InviteStore {
+    fun observeByOwner(ownerUid: String): Flow<InboxSnapshot>
+    suspend fun <T> runTx(block: (InviteTx) -> T): T
+}
+
+internal fun readGroupInvite(doc: DocumentSnapshot): GroupInvite = GroupInvite(
+    code = doc.id,
+    groupId = requireNotNull(doc.getString("groupId")),
+    ownerUid = requireNotNull(doc.getString("ownerUid")),
+    createdAt = requireNotNull(doc.getTimestamp("createdAt")),
+    requesterUid = doc.getString("requesterUid"),
+    requesterName = doc.getString("requesterName")
+)
+
+private class FirestoreInviteStore(
+    private val db: FirebaseFirestore
+) : InviteStore {
 
     private val codes
         get() = db.collection("groupInvites")
+
+    private val groups
+        get() = db.collection("sharedGroups")
+
+    override fun observeByOwner(ownerUid: String): Flow<InboxSnapshot> =
+        codes
+            .whereEqualTo("ownerUid", ownerUid)
+            .snapshots(MetadataChanges.INCLUDE)
+            .map { snapshot ->
+                if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites()) {
+                    InboxSnapshot(fromCacheOrPending = true, invites = emptyList())
+                } else {
+                    InboxSnapshot(
+                        fromCacheOrPending = false,
+                        invites = snapshot.documents.map(::readGroupInvite)
+                    )
+                }
+            }
+
+    override suspend fun <T> runTx(block: (InviteTx) -> T): T =
+        db.runTransaction { tx ->
+            block(FirestoreInviteTx(tx))
+        }.await()
+
+    private inner class FirestoreInviteTx(
+        private val tx: Transaction
+    ) : InviteTx {
+
+        override fun getInvite(code: String): GroupInvite? {
+            val doc = tx.get(codes.document(code))
+            return if (doc.exists()) readGroupInvite(doc) else null
+        }
+
+        override fun getGroup(groupId: String): InviteGroupState? {
+            val doc = tx.get(groups.document(groupId))
+            if (!doc.exists()) return null
+            return InviteGroupState(
+                ownerUid = doc.getString("ownerUid"),
+                activeInviteCode = doc.getString("activeInviteCode")
+            )
+        }
+
+        override fun createInvite(code: String, groupId: String, ownerUid: String) {
+            tx.set(
+                codes.document(code),
+                mapOf(
+                    "groupId" to groupId,
+                    "ownerUid" to ownerUid,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+
+        override fun requestInvite(code: String, requesterUid: String, requesterName: String) {
+            tx.update(
+                codes.document(code),
+                mapOf<String, Any>(
+                    "requesterUid" to requesterUid,
+                    "requesterName" to requesterName
+                )
+            )
+        }
+
+        override fun deleteInvite(code: String) {
+            tx.delete(codes.document(code))
+        }
+
+        override fun setActiveInviteCode(groupId: String, code: String) {
+            tx.update(groups.document(groupId), "activeInviteCode", code)
+        }
+
+        override fun clearActiveInviteCode(groupId: String) {
+            tx.update(groups.document(groupId), "activeInviteCode", FieldValue.delete())
+        }
+
+        override fun approveMember(
+            groupId: String,
+            memberUid: String,
+            lastInviteCode: String,
+            clearActiveInviteCode: Boolean
+        ) {
+            val updates = mutableMapOf<String, Any>(
+                "memberUids" to FieldValue.arrayUnion(memberUid),
+                "lastInviteCode" to lastInviteCode
+            )
+            if (clearActiveInviteCode) {
+                updates["activeInviteCode"] = FieldValue.delete()
+            }
+            tx.update(groups.document(groupId), updates)
+        }
+    }
+}
+
+class FirestoreGroupInviteRepository internal constructor(
+    private val store: InviteStore,
+    private val auth: AuthRepository,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val logWarn: (String, Throwable) -> Unit = { msg, e -> Log.w(TAG, msg, e) }
+) : GroupInviteRepository {
+
+    constructor(
+        db: FirebaseFirestore,
+        auth: AuthRepository
+    ) : this(FirestoreInviteStore(db), auth)
+
+    private companion object {
+        const val TAG = "GroupInviteRepo"
+    }
+
+    internal suspend fun deleteExpired(expired: List<GroupInvite>) {
+        for (invite in expired) {
+            try {
+                store.runTx { tx ->
+                    val current = tx.getInvite(invite.code) ?: return@runTx
+                    if (clock() - current.createdAt.toDate().time < INVITE_TTL_MS) {
+                        return@runTx
+                    }
+                    val group = tx.getGroup(invite.groupId)
+                    if (group != null && group.activeInviteCode == invite.code) {
+                        tx.clearActiveInviteCode(invite.groupId)
+                    }
+                    tx.deleteInvite(invite.code)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logWarn("Chưa dọn được mã mời hết hạn ${invite.code}", e)
+            }
+        }
+    }
 
     // Lấy phiên đăng nhập hiện tại
     private fun session(): Session =
@@ -90,29 +264,6 @@ class FirestoreGroupInviteRepository(
         ) {
             "Vui lòng đăng nhập lại"
         }
-
-    // Chuyển dữ liệu Firestore thành GroupInvite
-    private fun read(
-        doc: DocumentSnapshot
-    ) = GroupInvite(
-        code = doc.id,
-
-        groupId = requireNotNull(
-            doc.getString("groupId")
-        ),
-
-        ownerUid = requireNotNull(
-            doc.getString("ownerUid")
-        ),
-
-        createdAt = requireNotNull(
-            doc.getTimestamp("createdAt")
-        ),
-
-        requesterUid = doc.getString("requesterUid"),
-
-        requesterName = doc.getString("requesterName")
-    )
 
     // Theo dõi danh sách mã mời
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -128,25 +279,26 @@ class FirestoreGroupInviteRepository(
                     )
                 }
 
-                codes
-                    .whereEqualTo("ownerUid", uid)
-                    .snapshots(MetadataChanges.INCLUDE)
+                store.observeByOwner(uid)
 
                     .map { snapshot ->
 
-                        if (
-                            snapshot.metadata.isFromCache ||
-                            snapshot.metadata.hasPendingWrites()
-                        ) {
+                        if (snapshot.fromCacheOrPending) {
                             InviteInbox()
 
                         } else {
 
-                            val items = snapshot.documents
-                                .map(::read)
-                                .sortedByDescending {
-                                    it.createdAt
-                                }
+                            val now = clock()
+                            val (active, expired) = snapshot.invites
+                                .partition { now - it.createdAt.toDate().time < INVITE_TTL_MS }
+
+                            if (expired.isNotEmpty()) {
+                                deleteExpired(expired)
+                            }
+
+                            val items = active.sortedByDescending {
+                                it.createdAt
+                            }
 
                             InviteInbox(uid, items)
                         }
@@ -171,27 +323,42 @@ class FirestoreGroupInviteRepository(
     ): String {
 
         val uid = session().uid
+        var issuedCode = ""
 
-        val code = InviteCode.generate()
+        store.runTx { tx ->
 
-        val fields = mapOf(
-            "groupId" to groupId,
-            "ownerUid" to uid,
-            "createdAt" to FieldValue.serverTimestamp()
-        )
+            val group = tx.getGroup(groupId)
+            require(group != null) {
+                "Không tìm thấy nhóm"
+            }
+            require(group.ownerUid == uid) {
+                "Chỉ chủ nhóm được tạo mã mời"
+            }
 
-        db.runTransaction { tx ->
+            val currentCode = group.activeInviteCode
+            if (!currentCode.isNullOrBlank()) {
+                val current = tx.getInvite(currentCode)
+                if (current != null) {
+                    val active = clock() - current.createdAt.toDate().time < INVITE_TTL_MS
+                    require(!active) {
+                        "Nhóm đã có mã mời đang hiệu lực"
+                    }
+                    tx.deleteInvite(currentCode)
+                }
+            }
 
-            tx.set(
-                codes.document(code),
-                fields
-            )
+            var code = InviteCode.generate()
+            while (code == currentCode) {
+                code = InviteCode.generate()
+            }
+            issuedCode = code
 
-            Unit
+            tx.createInvite(code, groupId, uid)
+            tx.setActiveInviteCode(groupId, code)
 
-        }.await()
+        }
 
-        return code
+        return issuedCode
     }
 
     // Gửi yêu cầu tham gia nhóm
@@ -204,27 +371,16 @@ class FirestoreGroupInviteRepository(
         }
 
         val user = session()
+        val requesterName = user.name
+            .trim()
+            .ifBlank { "Thành viên" }
+            .take(100)
 
-        val fields = mapOf<String, Any>(
+        store.runTx { tx ->
 
-            "requesterUid" to user.uid,
+            tx.requestInvite(code, user.uid, requesterName)
 
-            "requesterName" to user.name
-                .trim()
-                .ifBlank { "Thành viên" }
-                .take(100)
-        )
-
-        db.runTransaction { tx ->
-
-            tx.update(
-                codes.document(code),
-                fields
-            )
-
-            Unit
-
-        }.await()
+        }
     }
 
     // Duyệt hoặc từ chối yêu cầu
@@ -237,22 +393,19 @@ class FirestoreGroupInviteRepository(
             "Chỉ chủ nhóm được xử lý mã"
         }
 
-        val ref = codes.document(invite.code)
+        store.runTx { tx ->
 
-        val group = db
-            .collection("sharedGroups")
-            .document(invite.groupId)
-
-        db.runTransaction { tx ->
-
-            val current = tx.get(ref)
+            val current = tx.getInvite(invite.code)
 
             require(
-                current.exists() &&
-                        read(current) == invite
+                current != null &&
+                        current == invite
             ) {
                 "Mã đã thay đổi. Hãy kiểm tra lại."
             }
+
+            val group = tx.getGroup(invite.groupId)
+            val clearsActive = group?.activeInviteCode == invite.code
 
             if (approve) {
 
@@ -262,21 +415,18 @@ class FirestoreGroupInviteRepository(
                     "Chưa có yêu cầu"
                 }
 
-                tx.update(
-                    group,
-                    mapOf<String, Any>(
-                        "memberUids" to
-                                FieldValue.arrayUnion(uid),
-
-                        "lastInviteCode" to invite.code
-                    )
+                tx.approveMember(
+                    groupId = invite.groupId,
+                    memberUid = uid,
+                    lastInviteCode = invite.code,
+                    clearActiveInviteCode = clearsActive
                 )
+            } else if (clearsActive) {
+                tx.clearActiveInviteCode(invite.groupId)
             }
 
-            tx.delete(ref)
+            tx.deleteInvite(invite.code)
 
-            Unit
-
-        }.await()
+        }
     }
 }
