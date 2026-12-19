@@ -2,6 +2,8 @@
 
 package com.example.myapp.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.PaddingValues
@@ -873,18 +875,19 @@ private fun OnlineGroupContent(
                     style = AppType.amountL, color = c.onHero, maxLines = 1
                 )
                 Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Hai ô luôn cao bằng nhau, kể cả khi một nhãn phải xuống dòng
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val share = if (debt != null) book.shareOf(group, uid) else null
-                    HeroStat(Icons.Rounded.Groups, "Phần của bạn", share?.vnd() ?: "…", Modifier.weight(1f))
+                    HeroStat(Icons.Rounded.Groups, "Phần của bạn", share?.vnd() ?: "…", Modifier.weight(1f).fillMaxHeight())
                     if (inviteVm != null) {
                         val invite = invites.firstOrNull()
                         val create = Modifier.clip(RoundedCornerShape(16.dp))
                             .clickable(enabled = invite == null && !inviteVm.busy, role = Role.Button) { inviteVm.issue(group.id) }
                         HeroStat(
                             Icons.Rounded.QrCodeScanner,
-                            if (invite == null) "Mã mời" else "Mã mời · đến ${clockText(invite.expiresAtMillis())}",
+                            "Mã mời",
                             invite?.code ?: "Tạo mã",
-                            Modifier.weight(1f).then(create)
+                            Modifier.weight(1f).fillMaxHeight().then(create)
                         )
                     } else {
                         val mine = debt?.balances?.get(uid) ?: 0L
@@ -892,7 +895,7 @@ private fun OnlineGroupContent(
                             Icons.Rounded.SwapHoriz,
                             when { mine > 0 -> "Bạn được nhận"; mine < 0 -> "Bạn cần trả"; else -> "Số dư của bạn" },
                             if (debt == null) "…" else abs(mine).vnd(),
-                            Modifier.weight(1f)
+                            Modifier.weight(1f).fillMaxHeight()
                         )
                     }
                 }
@@ -971,13 +974,14 @@ private fun InviteCard(invite: GroupInvite, vm: JoinGroupViewModel) {
             Text("${invite.requesterName} xin vào nhóm", style = AppType.titleCard, color = c.text)
             SelectionContainer { Text("UID: ${invite.requesterUid}", style = AppType.caption, color = c.textMuted) }
             Text("Xác nhận đúng người trước khi duyệt. Tên hiển thị có thể trùng.", style = AppType.body, color = c.textMuted)
+            Text("Mã ${invite.code} hết hạn lúc ${clockText(invite.expiresAtMillis())}", style = AppType.body, color = c.textMuted)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallButton("Duyệt", { if (!vm.busy) vm.decide(invite, true) }, fill = true)
                 SmallButton("Từ chối", { if (!vm.busy) vm.decide(invite, false) })
             }
         } else {
             Text("Mã ${invite.code} đang chờ người nhập", style = AppType.bodyStrong, color = c.text)
-            Text("Mỗi mã dùng cho một người trong 10 phút.", style = AppType.body, color = c.textMuted)
+            Text("Dùng cho một người, hết hạn lúc ${clockText(invite.expiresAtMillis())}.", style = AppType.body, color = c.textMuted)
             Row {
                 TextButton(onClick = { clipboard.setText(AnnotatedString(invite.code)) }) { Text("Sao chép mã") }
                 TextButton(onClick = { vm.decide(invite, false) }, enabled = !vm.busy) { Text("Hủy mã", color = c.expense) }
