@@ -1,5 +1,7 @@
 package com.example.myapp.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,6 +96,7 @@ fun AppButton(
     style: BtnStyle = BtnStyle.Primary,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    loading: Boolean = false,
 ) {
     val c = AppTheme.colors
     val shape = CircleShape
@@ -117,7 +120,10 @@ fun AppButton(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
+        if (loading) {
+            Spinner(spec.second)
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
             Icon(icon, null, tint = spec.second, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
@@ -188,7 +194,7 @@ fun AppField(
     } else trailing
     val msg = error ?: helper
     // Nhãn đặt phía trên ô; ô nền trắng bo 16dp, viền mảnh, đang nhập thì viền xanh.
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth().animateContentSize(tween(SELECT_MILLIS)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(label, style = AppType.labelLarge, color = if (error != null) c.expense else c.text)
     OutlinedTextField(
         value = value,
@@ -319,10 +325,10 @@ fun PillToggle(label: String, on: Boolean, modifier: Modifier, onClick: () -> Un
     val c = AppTheme.colors
     Box(
         modifier.height(48.dp).clip(CircleShape)
-            .then(if (on) Modifier.background(c.primary) else Modifier.border(1.5.dp, c.primary, CircleShape))
+            .background(selectColor(if (on) c.primary else c.primary.copy(alpha = 0f))).border(1.5.dp, c.primary, CircleShape)
             .clickable(role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = AppType.labelLarge, color = if (on) c.onPrimary else c.primary, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp)) }
+    ) { Text(label, style = AppType.labelLarge, color = selectColor(if (on) c.onPrimary else c.primary), maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp)) }
 }
 
 /** Filter chip M3: cao 32dp, bo 8dp, chọn thì nền secondaryContainer kèm dấu tích. */
@@ -336,14 +342,15 @@ fun AppChip(text: String, selected: Boolean, icon: ImageVector? = null, onClick:
             Modifier
                 .height(32.dp)
                 .clip(shape)
-                .background(if (selected) c.primary else c.card)
-                .then(if (!selected) Modifier.border(1.dp, c.outline, shape) else Modifier)
+                .background(selectColor(if (selected) c.primary else c.card))
+                .border(1.dp, selectColor(if (selected) c.primary else c.outline), shape)
+                .animateContentSize(tween(SELECT_MILLIS))
                 .padding(start = if (lead != null) 8.dp else 12.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (lead != null) Icon(lead, null, tint = if (selected) c.onPrimary else c.primary, modifier = Modifier.size(18.dp))
-            Text(text, style = AppType.labelLarge, color = if (selected) c.onPrimary else c.text)
+            Text(text, style = AppType.labelLarge, color = selectColor(if (selected) c.onPrimary else c.text))
         }
     }
 }
@@ -389,7 +396,7 @@ fun AppProgress(ratio: Float) {
         ratio >= 0.8f -> c.warningBar to c.warningBg
         else -> c.primary to c.primaryTint
     }
-    val r = ratio.coerceIn(0.02f, 1f)
+    val r = animatedRatio(ratio.coerceIn(0f, 1f)).coerceIn(0.02f, 1f)
     Row(Modifier.fillMaxWidth().height(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(r).fillMaxHeight().clip(CircleShape).background(bar))
         if (r < 1f) {
@@ -645,7 +652,7 @@ fun CategoryGrid(categories: List<Category>, selectedId: String, onSelect: (Stri
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(
-                            Modifier.size(60.dp).then(if (on) Modifier.border(2.5.dp, c.primary, CircleShape) else Modifier)
+                            Modifier.size(60.dp).border(2.5.dp, selectColor(if (on) c.primary else c.primary.copy(alpha = 0f)), CircleShape)
                                 .padding(5.dp).clip(CircleShape).background(if (brandKey != null) c.primaryDeep else bg),
                             contentAlignment = Alignment.Center,
                         ) {

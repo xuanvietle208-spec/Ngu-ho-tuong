@@ -1,5 +1,14 @@
 package com.example.myapp.ui
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -29,3 +38,26 @@ fun EnterMotion(direction: Int, millis: Int, content: @Composable () -> Unit) {
         }
     ) { content() }
 }
+
+/** Tỉ lệ chạy từ 0 tới [ratio] khi thanh vừa hiện ra, và chạy tiếp từ chỗ cũ khi số liệu đổi. */
+@Composable
+fun animatedRatio(ratio: Float): Float {
+    var target by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(ratio) { target = ratio }
+    val value by animateFloatAsState(target, tween(600, easing = FastOutSlowInEasing), label = "ratio")
+    return value
+}
+
+/** Màu đổi dần trong [SELECT_MILLIS] khi chọn hoặc bỏ chọn. */
+@Composable
+fun selectColor(target: Color): Color {
+    val value by animateColorAsState(target, tween(SELECT_MILLIS), label = "select")
+    return value
+}
+
+const val SELECT_MILLIS = 180
+
+/** Vòng xoay nhỏ báo đang chạy, dùng cạnh chữ. */
+@Composable
+fun Spinner(color: Color, size: Dp = 20.dp) =
+    CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.dp)

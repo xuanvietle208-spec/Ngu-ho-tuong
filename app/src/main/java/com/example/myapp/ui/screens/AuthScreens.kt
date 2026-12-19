@@ -192,7 +192,7 @@ private fun LoginFormBody(vm: LoginViewModel) {
                 "Quên mật khẩu?", style = AppType.labelLarge.copy(fontSize = 13.sp), color = c.primary,
                 modifier = Modifier.align(Alignment.End).clip(CircleShape).clickable(role = Role.Button) { nav.push(Route.Forgot) }.padding(horizontal = 6.dp, vertical = 8.dp),
             )
-            LoginButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy)
+            LoginButton(if (vm.busy) "Đang đăng nhập…" else "Đăng nhập", { vm.login { nav.reset(Route.Main) } }, enabled = !vm.busy, loading = vm.busy)
         }
     }
 }
@@ -274,7 +274,7 @@ private fun RegisterCard(vm: RegisterViewModel, modifier: Modifier = Modifier) {
         TermsCheck(vm.agree, { vm.agree = it }, vm.agreeError, Modifier.padding(top = 2.dp))
         LoginButton(
             if (vm.busy) "Đang tạo…" else "Tạo tài khoản", { vm.register { nav.reset(Route.Main) } },
-            Modifier.padding(horizontal = 4.dp).padding(top = 4.dp), enabled = !vm.busy,
+            Modifier.padding(horizontal = 4.dp).padding(top = 4.dp), enabled = !vm.busy, loading = vm.busy,
         )
     }
 }
@@ -304,7 +304,7 @@ fun ForgotScreen() {
             }
         }
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppButton(if (vm.busy) "Đang gửi…" else "Gửi liên kết", vm::send, enabled = !vm.busy)
+            AppButton(if (vm.busy) "Đang gửi…" else "Gửi liên kết", vm::send, enabled = !vm.busy, loading = vm.busy)
             AppButton("Quay lại đăng nhập", { nav.pop() }, style = BtnStyle.Text)
         }
     }
