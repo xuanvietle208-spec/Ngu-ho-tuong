@@ -134,18 +134,18 @@ class ReportPeriodTest {
     @Test
     fun filterTransactionsByYear() {
 
-        val data = SampleData.addTxn(
+        val data = pastSampleData.addTxn(
             title = "Lương tháng 1",
             amount = 5000000,
             type = TxType.INCOME,
             categoryId = "salary",
             walletId = "cash",
-            day = 20270115
+            day = 20250115
         )
 
         val result = data.forPeriod(
             ReportPeriod.YEAR,
-            20270101
+            20250101
         )
 
         assertEquals(1, result.txns.size)
@@ -172,19 +172,19 @@ class ReportPeriodTest {
     @Test
     fun transferDoesNotAffectReport() {
 
-        val data = SampleData.addTxn(
+        val data = pastSampleData.addTxn(
             title = "Chuyển ví",
             amount = 100000,
             type = TxType.TRANSFER,
             categoryId = "transfer",
             walletId = "cash",
             toWalletId = "vcb",
-            day = 20270115
+            day = 20250115
         )
 
         val result = data.forPeriod(
             ReportPeriod.MONTH,
-            20270101
+            20250101
         )
 
         assertEquals(0L, result.totalIncome)

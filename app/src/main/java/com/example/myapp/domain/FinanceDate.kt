@@ -77,6 +77,18 @@ object FinanceDate {
         }
     }
 
+    fun transactionDayError(day: Int): String? {
+        return when {
+            !isValid(day) ->
+                "Ngày giao dịch không hợp lệ"
+
+            day > today() ->
+                "Không được nhập ngày trong tương lai"
+
+            else -> null
+        }
+    }
+
     // Lấy thứ trong tuần
     fun dayOfWeek(date: Int): String {
         require(isValid(date)) {

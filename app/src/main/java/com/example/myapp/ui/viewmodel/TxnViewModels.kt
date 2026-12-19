@@ -1,12 +1,14 @@
 package com.example.myapp.ui.viewmodel
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.TxType
 import com.example.myapp.domain.Catalog
+import com.example.myapp.domain.FinanceDate
 
 class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) : ViewModel() {
     val data = finance.data
@@ -24,6 +26,7 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
         finance.data.value.wallets.getOrNull(1)?.id.orEmpty()
     )
     var note by mutableStateOf("")
+    var day by mutableIntStateOf(FinanceDate.today())
     var recurring by mutableStateOf(false)
     private var tried by mutableStateOf(false)
 
@@ -57,6 +60,11 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
             }
         }
 
+    val dateError: String?
+        get() = if (tried) {
+            FinanceDate.transactionDayError(day)
+        } else null
+
     fun onType(value: TxType) {
         type = value
         categories.firstOrNull()?.let { categoryId = it.id }
@@ -67,7 +75,7 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
     /** Trả về true nếu đã lưu. */
     fun save(): Boolean {
         tried = true
-        if (amountError != null || walletError != null) return false
+        if (amountError != null || walletError != null || dateError != null) return false
 
         val transfer = type == TxType.TRANSFER
         val currentData = finance.data.value
@@ -91,7 +99,8 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
                 type = type,
                 categoryId = category,
                 walletId = walletId,
-                toWalletId = if (transfer) toWalletId else null
+                toWalletId = if (transfer) toWalletId else null,
+                day = day
             )
         }
         return true
@@ -111,10 +120,15 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
     var walletId by mutableStateOf(
         finance.data.value.wallets.firstOrNull()?.id.orEmpty()
     )
+    var day by mutableIntStateOf(FinanceDate.today())
     private var tried by mutableStateOf(false)
 
     private val amountValue get() = amount.toLongOrNull() ?: 0L
     val storeError get() = if (tried && store.isBlank()) "Vui lòng nhập tên cửa hàng" else null
+    val dateError: String?
+        get() = if (tried) {
+            FinanceDate.transactionDayError(day)
+        } else null
     val amountError: String?
         get() {
             if (!tried) return null
@@ -141,13 +155,13 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
 
     fun save(): Boolean {
         tried = true
-        if (storeError != null || amountError != null) {
+        if (storeError != null || amountError != null || dateError != null) {
             return false
         }
         if (expenseCategories.none { it.id == categoryId }) {
             return false
         }
-        finance.update { it.addTxn(store, amountValue, TxType.EXPENSE, categoryId, walletId) }
+        finance.update { it.addTxn(store, amountValue, TxType.EXPENSE, categoryId, walletId, day = day) }
         return true
     }
 }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditNote
@@ -33,11 +35,15 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,9 +64,11 @@ import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.ConfirmOcrViewModel
 import com.example.myapp.data.TxType
 import com.example.myapp.data.vnd
+import com.example.myapp.domain.FinanceDate
 import com.example.myapp.ui.AmountBox
 import com.example.myapp.ui.AppButton
 import com.example.myapp.ui.CategoryGrid
+import com.example.myapp.ui.DayPickerDialog
 import com.example.myapp.ui.NumberPad
 import com.example.myapp.ui.PastelBadge
 import com.example.myapp.ui.padInput
@@ -88,6 +96,7 @@ fun AddTxnScreen(initial: TxType) {
     val vm = appViewModel { AddTxnViewModel(finance, initial) }
     val data by vm.data.collectAsStateWithLifecycle()
     val t = vm.type
+    var showDatePicker by remember { mutableStateOf(false) }
 
     val imeOpen = WindowInsets.isImeVisible
     val amountColor = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.primary; TxType.TRANSFER -> c.text }
@@ -127,13 +136,35 @@ fun AddTxnScreen(initial: TxType) {
             AppField("Ghi chú", vm.note, { vm.note = it }, placeholder = "Không bắt buộc", leading = Icons.Rounded.EditNote)
             AppCard(radius = 20.dp, padding = 0.dp) {
                 Row(
+                    Modifier.fillMaxWidth().clickable { showDatePicker = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PastelBadge(Icons.Rounded.CalendarMonth, "calendar")
+                    Column(Modifier.weight(1f)) {
+                        Text("Ngày giao dịch", style = AppType.bodyStrong, color = c.text)
+                        Text(FinanceDate.label(vm.day), style = AppType.body, color = c.textMuted)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, "Chọn ngày", tint = c.textMuted)
+                }
+            }
+
+            vm.dateError?.let {
+                Text(
+                    text = it,
+                    color = c.expense,
+                    style = AppType.body
+                )
+            }
+
+            AppCard(radius = 20.dp, padding = 0.dp) {
+                Row(
                     Modifier.fillMaxWidth().clickable(role = Role.Switch) { vm.recurring = !vm.recurring }.padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PastelBadge(Icons.Rounded.Repeat, "repeat")
                     Column(Modifier.weight(1f)) {
                         Text("Lặp lại hằng tháng", style = AppType.bodyStrong, color = c.text)
-                        Text("Tự tạo vào ngày 07 mỗi tháng", style = AppType.body, color = c.textMuted)
+                        Text("Tự tạo vào ngày ${"%02d".format(FinanceDate.day(vm.day))} mỗi tháng", style = AppType.body, color = c.textMuted)
                     }
                     Switch(checked = vm.recurring, onCheckedChange = null)
                 }
@@ -143,6 +174,16 @@ fun AddTxnScreen(initial: TxType) {
         AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
         // Bàn phím số riêng cho ô số tiền; ẩn khi bàn phím hệ thống đang mở (nhập ghi chú).
         if (!imeOpen) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
+    }
+    if (showDatePicker) {
+        DayPickerDialog(
+            initialDay = vm.day,
+            onDismiss = { showDatePicker = false },
+            onConfirm = {
+                vm.day = it
+                showDatePicker = false
+            },
+        )
     }
 }
 
@@ -216,6 +257,7 @@ fun ConfirmOcrScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { ConfirmOcrViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
+    var showDatePicker by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Kiểm tra thông tin", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -238,7 +280,19 @@ fun ConfirmOcrScreen() {
             AppField("Cửa hàng", vm.store, { vm.store = it }, error = vm.storeError)
             AppField("Số tiền (đ)", vm.amount, vm::onAmount, keyboardType = KeyboardType.Number,
                 helper = "Tổng trên hóa đơn: 59.000 đ", error = vm.amountError)
-            AppField("Ngày ⚠", "07/12/2026", {}, helper = "Độ tin cậy thấp, hãy kiểm tra lại")
+            AppField(
+                label = "Ngày ⚠",
+                value = FinanceDate.format(vm.day),
+                onChange = {},
+                helper = "Độ tin cậy thấp, hãy kiểm tra lại",
+                error = vm.dateError,
+                readOnly = true,
+                trailing = {
+                    IconButton(onClick = { showDatePicker = true }) {
+                        Icon(Icons.Rounded.CalendarMonth, "Chọn ngày", tint = c.textMuted)
+                    }
+                },
+            )
             Text("Danh mục (gợi ý)", style = AppType.labelLarge, color = c.text)
             CategoryGrid(vm.expenseCategories, vm.categoryId) { vm.categoryId = it }
             Text("Ví", style = AppType.labelLarge, color = c.text)
@@ -250,5 +304,15 @@ fun ConfirmOcrScreen() {
             AppButton("Lưu giao dịch", { if (vm.save()) nav.finishScan() })
             AppButton("Chụp lại", { nav.pop() }, style = BtnStyle.Secondary)
         }
+    }
+    if (showDatePicker) {
+        DayPickerDialog(
+            initialDay = vm.day,
+            onDismiss = { showDatePicker = false },
+            onConfirm = {
+                vm.day = it
+                showDatePicker = false
+            },
+        )
     }
 }

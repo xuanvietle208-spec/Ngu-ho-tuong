@@ -22,6 +22,7 @@ import com.example.myapp.ui.navigation.Route
 import com.example.myapp.ui.screens.AddGroupExpenseScreen
 import com.example.myapp.ui.screens.AddGroupScreen
 import com.example.myapp.ui.screens.AddTxnScreen
+import com.example.myapp.ui.screens.BackupScreen
 import com.example.myapp.ui.screens.CategoriesScreen
 import com.example.myapp.ui.screens.ConfirmOcrScreen
 import com.example.myapp.ui.screens.ForgotScreen
@@ -74,6 +75,7 @@ fun App(nav: NavViewModel) {
                         Route.AddWallet -> AddWalletScreen()
                         Route.Categories -> CategoriesScreen()
                         Route.Security -> SecurityScreen()
+                        Route.Backup -> BackupScreen()
                         Route.Lock -> LockScreen()
                         Route.JoinGroup -> JoinGroupScreen()
                         Route.AddGroup -> AddGroupScreen()

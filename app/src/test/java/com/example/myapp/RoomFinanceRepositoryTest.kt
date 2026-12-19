@@ -1,0 +1,165 @@
+package com.example.myapp
+
+import com.example.myapp.data.RoomFinanceRepository
+import com.example.myapp.data.Session
+import com.example.myapp.data.db.BudgetEntity
+import com.example.myapp.data.db.CategoryEntity
+import com.example.myapp.data.db.DataDao
+import com.example.myapp.data.db.DbData
+import com.example.myapp.data.db.GoalEntity
+import com.example.myapp.data.db.GroupEntity
+import com.example.myapp.data.db.GroupExpenseEntity
+import com.example.myapp.data.db.MemberEntity
+import com.example.myapp.data.db.PaidEntity
+import com.example.myapp.data.db.TxnEntity
+import com.example.myapp.data.db.WalletEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/** DAO trong bộ nhớ: Room "thật" chỉ là danh sách này, đủ để kiểm tra RAM và Room có khớp nhau không. */
+private abstract class UnsupportedDao : DataDao() {
+    protected fun unsupported(): Nothing = throw UnsupportedOperationException()
+    override suspend fun wallets(): List<WalletEntity> = unsupported()
+    override suspend fun txns(): List<TxnEntity> = unsupported()
+    override suspend fun budgets(): List<BudgetEntity> = unsupported()
+    override suspend fun goals(): List<GoalEntity> = unsupported()
+    override suspend fun groups(): List<GroupEntity> = unsupported()
+    override suspend fun members(): List<MemberEntity> = unsupported()
+    override suspend fun expenses(): List<GroupExpenseEntity> = unsupported()
+    override suspend fun paid(): List<PaidEntity> = unsupported()
+    override suspend fun categories(): List<CategoryEntity> = unsupported()
+    override suspend fun putWallets(l: List<WalletEntity>) = unsupported()
+    override suspend fun putTxns(l: List<TxnEntity>) = unsupported()
+    override suspend fun putBudgets(l: List<BudgetEntity>) = unsupported()
+    override suspend fun putGoals(l: List<GoalEntity>) = unsupported()
+    override suspend fun putGroups(l: List<GroupEntity>) = unsupported()
+    override suspend fun putMembers(l: List<MemberEntity>) = unsupported()
+    override suspend fun putExpenses(l: List<GroupExpenseEntity>) = unsupported()
+    override suspend fun putPaid(l: List<PaidEntity>) = unsupported()
+    override suspend fun putCategories(l: List<CategoryEntity>) = unsupported()
+    override suspend fun clearWallets() = unsupported()
+    override suspend fun clearTxns() = unsupported()
+    override suspend fun clearBudgets() = unsupported()
+    override suspend fun clearGoals() = unsupported()
+    override suspend fun clearGroups() = unsupported()
+    override suspend fun clearMembers() = unsupported()
+    override suspend fun clearExpenses() = unsupported()
+    override suspend fun clearPaid() = unsupported()
+    override suspend fun clearCategories() = unsupported()
+}
+
+private class MemoryDao : UnsupportedDao() {
+    var stored = DbData(
+        emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+    )
+    var gate: CompletableDeferred<Unit>? = null // replaceAll chờ ở đây cho tới khi được mở
+    var entered = CompletableDeferred<Unit>() // báo replaceAll đã bắt đầu
+    var failWrites = false
+    var writes = 0
+
+    override suspend fun load(): DbData = stored
+
+    override suspend fun replaceAll(d: DbData) {
+        entered.complete(Unit)
+        gate?.await()
+        if (failWrites) throw java.io.IOException("đầy bộ nhớ")
+        stored = d
+        writes++
+    }
+
+    fun walletNames() = stored.wallets.map { it.name }
+}
+
+class RoomFinanceRepositoryTest {
+    private val session = Session("uid-1", "An", "an@example.com")
+
+    private fun newRepo(dao: MemoryDao) = RoomFinanceRepository { dao }
+
+    private fun RoomFinanceRepository.walletNames() = data.value.wallets.map { it.name }
+
+    @Test fun updateAndAwaitPersistsBeforeReturning() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+
+        repo.updateAndAwait { it.addWallet("Ví mới", 5_000) }
+
+        assertTrue(repo.walletNames().contains("Ví mới"))
+        assertTrue(dao.walletNames().contains("Ví mới")) // Room đã có ngay khi hàm trả về
+    }
+
+    @Test fun failedSaveRollsBackRam() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+        val before = repo.walletNames()
+        dao.failWrites = true
+
+        try {
+            repo.updateAndAwait { it.addWallet("Ví lỗi", 1) }
+            fail("phải ném lỗi khi Room không lưu được")
+        } catch (e: java.io.IOException) {
+            // mong đợi
+        }
+
+        assertEquals(before, repo.walletNames()) // RAM hoàn lại
+        assertEquals(before, dao.walletNames()) // Room không đổi
+    }
+
+    @Test fun cancelledWhileSavingKeepsRamAndRoomConsistent() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+        dao.gate = CompletableDeferred()
+        dao.entered = CompletableDeferred()
+
+        val job = launch(Dispatchers.Default) { repo.updateAndAwait { it.addWallet("Ví hủy", 1) } }
+        withTimeout(10_000) { dao.entered.await() } // đang ghi xuống Room
+        job.cancel() // người dùng thoát màn hình giữa chừng
+        dao.gate!!.complete(Unit)
+        withTimeout(10_000) { job.join() }
+
+        assertTrue(job.isCancelled)
+        // Dù bị hủy, RAM và Room phải cùng một trạng thái (không được chỉ một bên có "Ví hủy").
+        assertEquals(repo.walletNames(), dao.walletNames())
+    }
+
+    @Test fun cancelledWhileSavingThatFailsRollsBackBoth() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+        val before = repo.walletNames()
+        dao.gate = CompletableDeferred()
+        dao.entered = CompletableDeferred()
+        dao.failWrites = true
+
+        val job = launch(Dispatchers.Default) {
+            try {
+                repo.updateAndAwait { it.addWallet("Ví hủy", 1) }
+            } catch (e: java.io.IOException) {
+                // lỗi lưu là điều test này chủ ý tạo ra; không để nó làm hỏng scope của test
+            }
+        }
+        withTimeout(10_000) { dao.entered.await() }
+        job.cancel()
+        dao.gate!!.complete(Unit)
+        withTimeout(10_000) { job.join() }
+
+        assertEquals(before, repo.walletNames())
+        assertEquals(before, dao.walletNames())
+    }
+
+    @Test fun updateAndAwaitWithoutSessionFails() = runBlocking {
+        val repo = newRepo(MemoryDao())
+        try {
+            repo.updateAndAwait { it.addWallet("x", 1) }
+            fail("chưa đăng nhập thì phải báo lỗi")
+        } catch (e: IllegalStateException) {
+            assertFalse(repo.walletNames().contains("x"))
+        }
+    }
+}

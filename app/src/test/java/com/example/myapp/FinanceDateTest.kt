@@ -73,34 +73,34 @@ class FinanceDateTest {
 
     @Test
     fun transactionUsesSelectedDate() {
-        val result = SampleData.addTxn(
+        val result = pastSampleData.addTxn(
             title = "Ăn sáng",
             amount = 30000,
             type = TxType.EXPENSE,
             categoryId = "food",
             walletId = "cash",
-            day = 20270115
+            day = 20250115
         )
 
         assertEquals(
-            20270115,
+            20250115,
             result.txns.first().day
         )
     }
 
     @Test
     fun sortTransactionsAcrossYears() {
-        val result = SampleData.addTxn(
+        val result = pastSampleData.addTxn(
             title = "Lương tháng 1",
             amount = 5000000,
             type = TxType.INCOME,
             categoryId = "salary",
             walletId = "cash",
-            day = 20270101
+            day = 20250101
         )
 
         assertEquals(
-            20270101,
+            20250101,
             result.recentFirst.first().day
         )
     }
@@ -108,16 +108,16 @@ class FinanceDateTest {
     @Test
     fun filterTransactionsByMonth() {
 
-        val data = SampleData.addTxn(
+        val data = pastSampleData.addTxn(
             title = "Lương tháng 1",
             amount = 5000000,
             type = TxType.INCOME,
             categoryId = "salary",
             walletId = "cash",
-            day = 20270115
+            day = 20250115
         )
 
-        val january = data.forMonth(20270101)
+        val january = data.forMonth(20250101)
 
         assertEquals(1, january.txns.size)
 
@@ -129,27 +129,27 @@ class FinanceDateTest {
     @Test
     fun filterSameMonthDifferentYears() {
 
-        val data = SampleData.addTxn(
+        val data = pastSampleData.addTxn(
             title = "Ăn sáng",
             amount = 50000,
             type = TxType.EXPENSE,
             categoryId = "food",
             walletId = "cash",
-            day = 20271201
+            day = 20251201
         )
 
-        val december2026 = data.forMonth(20261201)
+        val december2024 = data.forMonth(20241201)
 
-        val december2027 = data.forMonth(20271201)
+        val december2025 = data.forMonth(20251201)
 
         assertEquals(
-            SampleData.monthExpense,
-            december2026.monthExpense
+            pastSampleData.monthExpense,
+            december2024.monthExpense
         )
 
         assertEquals(
             50000L,
-            december2027.monthExpense
+            december2025.monthExpense
         )
     }
 

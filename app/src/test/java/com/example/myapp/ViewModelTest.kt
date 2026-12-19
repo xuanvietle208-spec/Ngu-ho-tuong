@@ -1352,4 +1352,23 @@ class ViewModelTest {
         )
     }
 
+    @Test fun addTxnUsesSelectedDate() {
+        val repo = FakeFinance()
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        vm.onAmount("50000")
+        vm.day = 20261201
+        assertTrue(vm.save())
+        assertEquals(20261201, repo.data.value.txns.first().day)
+    }
+
+    @Test fun transactionsViewModelUpdateDayUpdatesRepoAndClearsState() {
+        val repo = FakeFinance()
+        val vm = com.example.myapp.ui.viewmodel.TransactionsViewModel(repo)
+        val target = repo.data.value.txns.first()
+        vm.editingDateTxn = target
+        vm.updateDay(target, 20261120)
+        assertEquals(20261120, repo.data.value.txns.first { it.id == target.id }.day)
+        assertNull(vm.editingDateTxn)
+    }
+
 }

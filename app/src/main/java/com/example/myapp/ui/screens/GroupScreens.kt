@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.myapp.data.SharedGroupsState
+import com.example.myapp.data.TxType
 import com.example.myapp.data.vnd
 import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
@@ -65,12 +66,14 @@ import com.example.myapp.ui.AppChip
 import com.example.myapp.ui.AppField
 import com.example.myapp.ui.AppFab
 import com.example.myapp.ui.BtnStyle
+import com.example.myapp.ui.CategoryGrid
 import com.example.myapp.ui.Divider
 import com.example.myapp.ui.HeroStat
 import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.SectionHeader
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
+import com.example.myapp.ui.icon
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
 import com.example.myapp.data.GroupInvite
@@ -1042,6 +1045,14 @@ fun OnlineGroupDetailScreen(id: String) {
                                     color = c.primary
                                 )
 
+                                val catLabel = row.categoryId
+                                    ?.let { id -> Catalog.categories.firstOrNull { it.id == id }?.name }
+                                    ?: "Chưa phân loại"
+                                Text(
+                                    "Danh mục: $catLabel",
+                                    color = c.textMuted
+                                )
+
                                 Text(
                                     "Trả tiền: ${book.label(row.paidBy)}",
                                     color = c.text
@@ -1219,6 +1230,22 @@ private fun ExpenseForm(
                 },
                 keyboardType = KeyboardType.Number
             )
+
+            SectionHeader("Danh mục (tùy chọn)")
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppChip("Chưa phân loại", row.categoryId == null) {
+                    vm.edit(row.copy(categoryId = null))
+                }
+                Catalog.categories
+                    .filter { it.type == TxType.EXPENSE }
+                    .forEach { cat ->
+                        val selected = row.categoryId == cat.id
+                        AppChip(cat.name, selected, cat.icon) {
+                            vm.edit(row.copy(categoryId = if (selected) null else cat.id))
+                        }
+                    }
+            }
 
             SectionHeader("Người trả")
 

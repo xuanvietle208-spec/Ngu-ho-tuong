@@ -26,12 +26,21 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import java.util.Calendar
+import java.util.TimeZone
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -64,6 +73,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.myapp.data.Wallet
 import com.example.myapp.domain.Catalog
+import com.example.myapp.domain.FinanceDate
 import com.example.myapp.data.TxType
 import com.example.myapp.data.Txn
 import com.example.myapp.data.vnd
@@ -162,6 +172,7 @@ fun AppField(
     trailing: (@Composable () -> Unit)? = null,
     singleLine: Boolean = true,
     leading: ImageVector? = null,
+    readOnly: Boolean = false,
 ) {
     val c = AppTheme.colors
     var show by remember { mutableStateOf(false) }
@@ -190,6 +201,7 @@ fun AppField(
         supportingText = msg?.let { { Text(it) } },
         isError = error != null,
         singleLine = singleLine,
+        readOnly = readOnly,
         shape = RoundedCornerShape(16.dp),
         textStyle = AppType.bodyStrong.copy(color = c.text),
         visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
@@ -486,6 +498,60 @@ fun ListRow(
             if (subtitle != null) Text(subtitle, style = AppType.body, color = c.textMuted)
         }
         trailing()
+    }
+}
+
+private fun dateToUtcMillis(packedDate: Int): Long =
+    Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(FinanceDate.year(packedDate), FinanceDate.month(packedDate) - 1, FinanceDate.day(packedDate))
+    }.timeInMillis
+
+private fun utcMillisToDate(millis: Long): Int {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = millis }
+    return cal.get(Calendar.YEAR) * 10_000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private object PastOrTodaySelectableDates : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+        utcMillisToDate(utcTimeMillis) <= FinanceDate.today()
+
+    override fun isSelectableYear(year: Int): Boolean =
+        year <= FinanceDate.year(FinanceDate.today())
+}
+
+/** Hộp thoại chọn ngày chuẩn M3 cho phép chọn ngày, tháng, năm đến hiện tại (không chọn tương lai). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DayPickerDialog(
+    initialDay: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    val today = FinanceDate.today()
+    val clampedInitial = minOf(initialDay, today)
+    val initMillis = remember(clampedInitial) { dateToUtcMillis(clampedInitial) }
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initMillis,
+        initialDisplayedMonthMillis = initMillis,
+        yearRange = 1900..FinanceDate.year(today),
+        selectableDates = PastOrTodaySelectableDates,
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    state.selectedDateMillis?.let { onConfirm(utcMillisToDate(it)) } ?: onDismiss()
+                },
+            ) { Text("Chọn") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Hủy") }
+        },
+    ) {
+        DatePicker(state = state)
     }
 }
 

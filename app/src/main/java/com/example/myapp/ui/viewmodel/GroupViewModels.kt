@@ -552,7 +552,7 @@ sealed interface OnlineDetailState {
 class OnlineGroupDetailViewModel(
     private val id: String,
     private val groups: SharedGroupRepository,
-    auth: AuthRepository
+    private val auth: AuthRepository
 ) : ViewModel() {
     private val refresh = MutableStateFlow(0)
     private fun select(

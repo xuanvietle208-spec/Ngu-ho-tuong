@@ -145,8 +145,10 @@ service cloud.firestore {
                 'paidBy',
                 'participants',
                 'author',
-                'createdAt'
+                'createdAt',
+                'categoryId'
           ])
+              && (!('categoryId' in d) || (d.categoryId is string && d.categoryId.trim().size() > 0 && d.categoryId.size() <= 40))
 
               && d.author == request.auth.uid
 
@@ -302,6 +304,71 @@ service cloud.firestore {
 
       // Chưa cho phép xóa nhóm
       allow delete: if false;
+    }
+
+    // =========================
+    // SAO LƯU DỮ LIỆU CÁ NHÂN
+    // =========================
+
+    // users/{uid}/backups/{backupId}: phần mô tả của một bản sao lưu.
+    // Tạo với status 'uploading', chỉ được đổi sang 'complete' sau khi ghi xong dữ liệu.
+    match /users/{uid}/backups/{backupId} {
+      function owner() {
+        return signedIn() && request.auth.uid == uid;
+      }
+
+      allow read, delete: if owner();
+
+      allow create: if owner()
+          && request.resource.data.keys().hasOnly([
+                'schema',
+                'status',
+                'createdAt',
+                'counts'
+          ])
+          && request.resource.data.schema is int
+          && request.resource.data.status == 'uploading'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.counts is map
+          && request.resource.data.counts.keys().hasOnly([
+                'wallets',
+                'txns',
+                'budgets',
+                'goals',
+                'categories'
+          ]);
+
+      allow update: if owner()
+          && resource.data.status == 'uploading'
+          && request.resource.data.status == 'complete'
+          && request.resource.data.diff(resource.data)
+              .affectedKeys()
+              .hasOnly(['status']);
+
+      // wallets, txns, budgets, goals, categories
+      match /{collectionName}/{itemId} {
+        // Chỉ được thêm dữ liệu vào bản sao lưu cha đang ở trạng thái 'uploading'
+        // (đã tồn tại và chưa hoàn tất), nên bản 'complete' không bị sửa lén.
+        function parentUploading() {
+          return get(
+              /databases/$(database)/documents/users/$(uid)/backups/$(backupId)
+          ).data.status == 'uploading';
+        }
+
+        allow read, delete: if owner();
+
+        allow create: if owner()
+            && parentUploading()
+            && collectionName in [
+                  'wallets',
+                  'txns',
+                  'budgets',
+                  'goals',
+                  'categories'
+            ]
+            && request.resource.data.pos is int
+            && request.resource.data.size() <= 12;
+      }
     }
 
     // =========================

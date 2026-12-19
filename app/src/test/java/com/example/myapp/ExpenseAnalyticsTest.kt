@@ -127,19 +127,19 @@ class ExpenseAnalyticsTest {
     @Test
     fun comparesActualMonthlyData() {
 
-        val data = SampleData.addTxn(
+        val data = pastSampleData.addTxn(
             title = "Ăn sáng",
             amount = 50000,
             type = TxType.EXPENSE,
             categoryId = "food",
             walletId = "cash",
-            day = 20270105
+            day = 20250105
         )
 
         val result = ExpenseAnalytics.compareExpenses(
             data = data,
             period = ReportPeriod.MONTH,
-            date = 20270115
+            date = 20250115
         )
 
         assertEquals(50000L, result.current)

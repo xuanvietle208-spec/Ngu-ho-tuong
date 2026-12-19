@@ -13,7 +13,8 @@ data class OnlineExpense(
     val paidBy: String,
     val participants: List<String>,
     val author: String,
-    val voided: Boolean = false
+    val voided: Boolean = false,
+    val categoryId: String? = null
 ) {
     fun validate(
         group: SharedGroup,
@@ -43,6 +44,12 @@ data class OnlineExpense(
                     && participants.distinct().size == participants.size
         ) {
             "Kiểm tra người cùng chia"
+        }
+
+        categoryId?.let { id ->
+            require(id.trim().length in 1..40) {
+                "Danh mục không hợp lệ"
+            }
         }
     }
 }
@@ -150,7 +157,10 @@ class OnlineExpenseRepository(
                             .map { it as String },
                     author = requireNotNull(
                         d.getString("author")
-                    )
+                    ),
+                    categoryId = d.getString("categoryId")
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
                 )
             }
 
@@ -190,16 +200,20 @@ class OnlineExpenseRepository(
         row.validate(group, uid)
         val ref = groupRef(group.id).collection("expenses").document(row.id)
 
+        val payload = buildMap<String, Any> {
+            put("title", row.title.trim())
+            put("amount", row.amount)
+            put("paidBy", row.paidBy)
+            put("participants", row.participants)
+            put("author", uid)
+            put("createdAt", FieldValue.serverTimestamp())
+            row.categoryId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                put("categoryId", it)
+            }
+        }
+
         db.runTransaction { tx ->
-            tx.set(ref, mapOf(
-                    "title" to row.title.trim(),
-                    "amount" to row.amount,
-                    "paidBy" to row.paidBy,
-                    "participants" to row.participants,
-                    "author" to uid,
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            )
+            tx.set(ref, payload)
 
             Unit
 

@@ -202,9 +202,8 @@ data class FinanceData(
         toWalletId: String? = null,
         day: Int = FinanceDate.today()
     ): FinanceData {
-        require(FinanceDate.isValid(day)) {
-            "Ngày giao dịch không hợp lệ"
-        }
+        val error = FinanceDate.transactionDayError(day)
+        require(error == null) { error.orEmpty() }
 
         val t = Txn(
             id = nextId(),
@@ -250,6 +249,19 @@ data class FinanceData(
         return copy(
             txns = listOf(t) + txns,
             wallets = w
+        )
+    }
+
+    /** Cập nhật ngày của một giao dịch đã có. */
+    fun updateTxnDay(txnId: Long, day: Int): FinanceData {
+        val error = FinanceDate.transactionDayError(day)
+        require(error == null) { error.orEmpty() }
+
+        return copy(
+            txns = txns.map {
+                if (it.id == txnId) it.copy(day = day)
+                else it
+            }
         )
     }
 

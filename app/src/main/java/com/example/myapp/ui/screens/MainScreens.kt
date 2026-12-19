@@ -57,9 +57,10 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -130,6 +131,7 @@ import com.example.myapp.ui.HeroStat
 import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.SectionHeader
+import com.example.myapp.ui.DayPickerDialog
 import com.example.myapp.ui.Segmented
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
@@ -764,9 +766,52 @@ fun TransactionsScreen() {
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }
                     Text(if (sum >= 0) sum.vndSigned(true) else (-sum).vndSigned(false), style = AppType.labelMedium, color = c.textMuted)
                 }
-                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) { vm.toDelete = t } } }
+                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) { vm.selectedTxn = t } } }
             }
         }
+    }
+    vm.selectedTxn?.let { t ->
+        AlertDialog(
+            onDismissRequest = { vm.selectedTxn = null },
+            icon = { Icon(Icons.Rounded.CalendarMonth, null) },
+            title = { Text(t.title) },
+            text = {
+                Text("${t.amount.vnd()} · ${data.walletName(t.walletId)}\nNgày hiện tại: ${FinanceDate.format(t.day)}")
+            },
+            confirmButton = {
+                TextButton({
+                    vm.editingDateTxn = t
+                    vm.selectedTxn = null
+                }) { Text("Sửa ngày") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({
+                        vm.toDelete = t
+                        vm.selectedTxn = null
+                    }) { Text("Xóa", color = c.expense) }
+                    TextButton({ vm.selectedTxn = null }) { Text("Đóng") }
+                }
+            },
+        )
+    }
+    vm.editingDateTxn?.let { t ->
+        val context = androidx.compose.ui.platform.LocalContext.current
+        DayPickerDialog(
+            initialDay = t.day,
+            onDismiss = { vm.editingDateTxn = null },
+            onConfirm = { newDay ->
+                vm.updateDay(t, newDay)
+
+                vm.dateError?.let {
+                    android.widget.Toast.makeText(
+                        context,
+                        it,
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+        )
     }
     vm.toDelete?.let { t ->
         AlertDialog(
@@ -809,18 +854,12 @@ fun AccountScreen() {
                     HeroStat(Icons.AutoMirrored.Rounded.ReceiptLong, "Giao dịch tháng 12", "${data.txns.size}", Modifier.weight(1f))
                 }
             }
-            Row(
-                Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp).height(32.dp).clip(CircleShape).background(c.card).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.CloudDone, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
-                Text("Đã đồng bộ lúc 09:41", style = AppType.labelLarge, color = c.textMuted)
-            }
             Text("Tài chính", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {
                 ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
                 ListRow(Icons.Rounded.Category, "Danh mục", "${data.effectiveCategories.size} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
                 ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { nav.push(Route.Plan) }, chev)
+                ListRow(Icons.Rounded.CloudUpload, "Sao lưu dữ liệu", "Lưu lên đám mây và khôi phục", Tone.Plain, { nav.push(Route.Backup) }, chev)
             }
             Text("Bảo mật và hiển thị", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {
