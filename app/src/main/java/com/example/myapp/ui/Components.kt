@@ -467,7 +467,8 @@ fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.c
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PastelBadge(cat.icon, t.categoryId)
+        // Icon danh mục nét phẳng một màu, cùng kiểu với tiện ích
+        Icon(cat.icon, null, tint = c.primary, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(t.title, style = AppType.bodyStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(meta, style = AppType.body, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

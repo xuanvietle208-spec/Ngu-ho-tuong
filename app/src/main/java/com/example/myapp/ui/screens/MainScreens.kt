@@ -429,7 +429,8 @@ fun BudgetRow(budget: BudgetStatus) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PastelBadge(cat.icon, cat.id)
+            // Icon danh mục nét phẳng một màu, cùng kiểu với tiện ích
+            Icon(cat.icon, null, tint = c.primary, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
                 Text(cat.name, style = AppType.bodyBold, color = c.text)
                 Text("${used.vnd().removeSuffix(" đ")} / ${limit.vnd()}", style = AppType.label, color = c.textMuted, maxLines = 1)
