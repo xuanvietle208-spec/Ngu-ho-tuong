@@ -77,6 +77,7 @@ import com.example.myapp.ui.icon
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
 import com.example.myapp.data.GroupInvite
+import com.example.myapp.data.INVITE_TTL_MS
 import com.example.myapp.data.InviteInbox
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalLocale
@@ -100,6 +101,7 @@ import com.example.myapp.data.canLeave
 import com.example.myapp.data.fits
 import com.example.myapp.data.allows
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val avatarTones = listOf(Tone.Primary, Tone.Accent, Tone.Warning, Tone.Info)
@@ -755,24 +757,41 @@ private fun InviteActions(
 ) {
     val c = AppTheme.colors
 
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    val validInvites = items.filter { invite ->
+        invite.groupId == groupId &&
+            now - invite.createdAt.toDate().time < INVITE_TTL_MS
+    }
+    val hasActiveInvite = validInvites.isNotEmpty()
+    val nextExpiryMillis = validInvites.minOfOrNull {
+        it.createdAt.toDate().time + INVITE_TTL_MS
+    }
+
+    LaunchedEffect(nextExpiryMillis) {
+        now = System.currentTimeMillis()
+        while (nextExpiryMillis != null && now < nextExpiryMillis) {
+            delay(nextExpiryMillis - now)
+            now = System.currentTimeMillis()
+        }
+    }
+
     TextButton(
         onClick = {
             vm.issue(groupId)
         },
-        enabled = !vm.busy
+        enabled = !vm.busy && !hasActiveInvite
     ) {
-        Text("Tạo mã mời")
+        Text(if (hasActiveInvite) "Đã có mã hiệu lực" else "Tạo mã mời")
     }
 
-    items.filter {
-        it.groupId == groupId
-    }.forEach { invite ->
+    validInvites.forEach { invite ->
         val expires = java.text.SimpleDateFormat(
             "dd/MM HH:mm:ss",
             LocalLocale.current.platformLocale
         ).format(
             java.util.Date(
-                invite.createdAt.toDate().time + 600_000L
+                invite.createdAt.toDate().time + INVITE_TTL_MS
             )
         )
 

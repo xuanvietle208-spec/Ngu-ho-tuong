@@ -290,8 +290,11 @@ service cloud.firestore {
           .affectedKeys()
           .hasOnly([
                 'memberUids',
-                'lastInviteCode'
+                'lastInviteCode',
+                'activeInviteCode'
           ])
+
+          && !('activeInviteCode' in request.resource.data)
 
           && request.resource.data.lastInviteCode is string
 
@@ -300,6 +303,34 @@ service cloud.firestore {
 
           && approves(
                           request.resource.data.lastInviteCode
+          );
+
+      // Chủ nhóm gắn hoặc xóa mã mời đang hiệu lực của nhóm
+      allow update: if signedIn()
+
+          && request.auth.uid == resource.data.ownerUid
+
+          && request.resource.data
+          .diff(resource.data)
+          .affectedKeys()
+          .hasOnly(['activeInviteCode'])
+
+          && (
+              !('activeInviteCode' in resource.data)
+              || !existsAfter(
+                  /databases/$(database)/documents/groupInvites/$(resource.data.activeInviteCode)
+              )
+          )
+
+          && (
+              !('activeInviteCode' in request.resource.data)
+              || (
+                  request.resource.data.activeInviteCode is string
+                  && request.resource.data.activeInviteCode.matches('^[A-Z0-9]{6}$')
+                  && existsAfter(
+                      /databases/$(database)/documents/groupInvites/$(request.resource.data.activeInviteCode)
+                  )
+              )
           );
 
       // Chưa cho phép xóa nhóm
