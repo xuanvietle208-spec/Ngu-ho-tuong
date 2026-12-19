@@ -363,6 +363,8 @@ service cloud.firestore {
 
           && request.auth.uid == resource.data.ownerUid
 
+          && !('deletingAt' in resource.data)
+
           && request.resource.data
           .diff(resource.data)
           .affectedKeys()
@@ -392,6 +394,12 @@ service cloud.firestore {
           .diff(resource.data)
           .affectedKeys()
           .hasOnly(['activeInviteCode'])
+
+          // Khi nhóm đang xóa chỉ được gỡ mã, không được gắn mã mới
+          && (
+              !('deletingAt' in resource.data)
+              || !('activeInviteCode' in request.resource.data)
+          )
 
           && (
               !('activeInviteCode' in resource.data)
@@ -547,7 +555,12 @@ service cloud.firestore {
 
           && groupData(
                           request.resource.data.groupId
-          ).ownerUid == request.auth.uid;
+          ).ownerUid == request.auth.uid
+
+          // Nhóm đang bị xóa thì không tạo mã mới, kẻo mã còn sót lại sau khi nhóm mất
+          && !('deletingAt' in groupData(
+                          request.resource.data.groupId
+          ));
 
       // Gửi yêu cầu tham gia nhóm
       allow update: if signedIn()
@@ -577,7 +590,12 @@ service cloud.firestore {
 
               && !(request.auth.uid in groupData(
                           resource.data.groupId
-              ).memberUids);
+              ).memberUids)
+
+              // Nhóm đang bị xóa thì không nhận thêm yêu cầu tham gia
+              && !('deletingAt' in groupData(
+                          resource.data.groupId
+              ));
     }
   }
 }

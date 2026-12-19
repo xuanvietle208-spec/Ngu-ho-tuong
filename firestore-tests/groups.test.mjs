@@ -5,7 +5,7 @@
 //   npm install
 //   npm test
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, deleteField } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 
 const env = await initializeTestEnvironment({
@@ -86,6 +86,80 @@ await t('chủ nhóm xóa dữ liệu con sau khi đánh dấu', async () => {
   await assertSucceeds(batch.commit());
 });
 await t('chủ nhóm xóa nhóm sau cùng', () => assertSucceeds(deleteDoc(doc(an, G))));
+
+console.log('Nhóm đang xóa: không mời, không nhận yêu cầu, không duyệt');
+const dung = env.authenticatedContext('dung').firestore();
+// Dựng nhóm có sẵn một mã mời đã có người xin vào; deleting = true thì nhóm đã được đánh dấu đang xóa.
+async function seedInvite(deleting) {
+  await seed();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'groupInvites/REQ111'), {
+      groupId: 'g1', ownerUid: 'an', createdAt: new Date(), requesterUid: 'dung', requesterName: 'Dũng',
+    });
+    await setDoc(doc(db, 'groupInvites/OPEN22'), { groupId: 'g1', ownerUid: 'an', createdAt: new Date() });
+    await updateDoc(doc(db, G), { activeInviteCode: 'REQ111' });
+    if (deleting) await updateDoc(doc(db, G), { deletingAt: new Date() });
+  });
+}
+async function approveBatch() {
+  const batch = writeBatch(an);
+  batch.update(doc(an, G), {
+    memberUids: ['an', 'binh', 'chi', 'dung'], lastInviteCode: 'REQ111', activeInviteCode: deleteField(),
+  });
+  batch.delete(doc(an, 'groupInvites/REQ111'));
+  return batch.commit();
+}
+function newInvite() {
+  const batch = writeBatch(an);
+  batch.set(doc(an, 'groupInvites/NEW333'), { groupId: 'g1', ownerUid: 'an', createdAt: serverTimestamp() });
+  batch.update(doc(an, G), { activeInviteCode: 'NEW333' });
+  return batch.commit();
+}
+
+await seedInvite(false);
+await t('đối chứng: nhóm bình thường tạo được mã mới', async () => {
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), G), { activeInviteCode: deleteField() }));
+  await assertSucceeds(newInvite());
+});
+await seedInvite(false);
+await t('đối chứng: nhóm bình thường nhận được yêu cầu vào', () =>
+  assertSucceeds(updateDoc(doc(dung, 'groupInvites/OPEN22'), { requesterUid: 'dung', requesterName: 'Dũng' })));
+await seedInvite(false);
+await t('đối chứng: nhóm bình thường duyệt được thành viên', () => assertSucceeds(approveBatch()));
+
+await seedInvite(true);
+await t('nhóm đang xóa: không tạo được mã mời mới', async () => {
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), G), { activeInviteCode: deleteField() }));
+  await assertFails(newInvite());
+});
+await t('nhóm đang xóa: không tạo được mã mời dù không gắn vào nhóm', () =>
+  assertFails(setDoc(doc(an, 'groupInvites/NEW444'), { groupId: 'g1', ownerUid: 'an', createdAt: serverTimestamp() })));
+await seedInvite(true);
+await t('nhóm đang xóa: mã cũ không nhận thêm yêu cầu vào', () =>
+  assertFails(updateDoc(doc(dung, 'groupInvites/OPEN22'), { requesterUid: 'dung', requesterName: 'Dũng' })));
+await t('nhóm đang xóa: không duyệt được thành viên', () => assertFails(approveBatch()));
+await t('nhóm đang xóa: không gắn mã mời mới vào nhóm', () =>
+  assertFails(updateDoc(doc(an, G), { activeInviteCode: 'OPEN22' })));
+await t('nhóm đang xóa: chủ nhóm vẫn từ chối được yêu cầu để dọn mã', async () => {
+  const batch = writeBatch(an);
+  batch.update(doc(an, G), { activeInviteCode: deleteField() });
+  batch.delete(doc(an, 'groupInvites/REQ111'));
+  await assertSucceeds(batch.commit());
+});
+await t('nhóm đang xóa: chủ nhóm dọn mã rồi xóa nhóm, không còn mã sót lại', async () => {
+  const batch = writeBatch(an);
+  batch.delete(doc(an, 'groupInvites/OPEN22'));
+  batch.delete(doc(an, G + '/expenses/e1'));
+  batch.delete(doc(an, G + '/payments/chi_0'));
+  batch.delete(doc(an, G + '/names/binh'));
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(deleteDoc(doc(an, G)));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const left = await getDoc(doc(ctx.firestore(), 'groupInvites/OPEN22'));
+    if (left.exists()) throw new Error('mã mời còn sót lại');
+  });
+});
 
 console.log('Quy tắc cũ vẫn giữ');
 await seed();
