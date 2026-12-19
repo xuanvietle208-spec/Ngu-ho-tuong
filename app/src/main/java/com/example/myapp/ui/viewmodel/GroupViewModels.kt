@@ -800,11 +800,16 @@ class OnlineExpenseViewModel(
     }
 
     fun voidExpense(
+        group: SharedGroup,
         book: ExpenseBook,
         row: OnlineExpense
     ) = submit(book.uid) {
+        require(group.id == id) {
+            "Sai nhóm"
+        }
+
         repo.voidExpense(
-            id,
+            group,
             book.uid,
             row
         )

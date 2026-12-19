@@ -227,7 +227,10 @@ fun GroupsScreen() {
                         )
                     }
 
-                    state.groups.forEach { group ->
+                    // Nhóm đang xóa dở: thành viên không còn thấy; chủ nhóm vẫn thấy để xóa nốt
+                    state.groups
+                        .filter { !it.deleting || it.isOwner(inbox.uid) }
+                        .forEach { group ->
                         AppCard {
                             Text(
                                 group.name,
@@ -238,9 +241,13 @@ fun GroupsScreen() {
                             Spacer(Modifier.height(4.dp))
 
                             Text(
-                                "${group.memberCount} thành viên",
+                                if (group.deleting) {
+                                    "Đang xóa dở. Mở nhóm và bấm biểu tượng thùng rác để xóa nốt."
+                                } else {
+                                    "${group.memberCount} thành viên"
+                                },
                                 style = AppType.body,
-                                color = c.textMuted
+                                color = if (group.deleting) c.expense else c.textMuted
                             )
 
                             TextButton(
@@ -254,7 +261,7 @@ fun GroupsScreen() {
                                 Text("Xem thành viên")
                             }
 
-                            if (group.isOwner(inbox.uid)) {
+                            if (group.isOwner(inbox.uid) && !group.deleting) {
                                 InviteActions(
                                     groupId = group.id,
                                     items = inbox.invites,
@@ -924,6 +931,15 @@ fun OnlineGroupDetailScreen(id: String) {
             }
         }
 
+        (detail as? OnlineDetailState.Ready)?.takeIf { it.group.deleting }?.let {
+            Text(
+                "Nhóm đang được xóa dở nên không ghi thêm được. " +
+                        "Chủ nhóm bấm biểu tượng thùng rác để xóa nốt.",
+                Modifier.padding(16.dp),
+                color = c.expense
+            )
+        }
+
         when (val state = detail) {
             OnlineDetailState.Loading -> {
                 Text(
@@ -1137,7 +1153,7 @@ fun OnlineGroupDetailScreen(id: String) {
                                     color = c.textMuted
                                 )
 
-                                if (row.author == book.uid) {
+                                if (row.canVoid(group, book.uid)) {
                                     ConfirmAction(
                                         "Hủy khoản chi",
                                         "${row.title} · ${row.amount.vnd()}\n" +
@@ -1145,10 +1161,16 @@ fun OnlineGroupDetailScreen(id: String) {
                                         expenseVm
                                     ) {
                                         expenseVm.voidExpense(
+                                            group,
                                             book,
                                             row
                                         )
                                     }
+                                } else if (row.author == book.uid && !row.voided) {
+                                    Text(
+                                        "Không hủy được vì có người đã rời nhóm.",
+                                        color = c.textMuted
+                                    )
                                 }
                             }
                         }
