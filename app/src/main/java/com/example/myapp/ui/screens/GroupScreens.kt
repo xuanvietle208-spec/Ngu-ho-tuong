@@ -922,23 +922,21 @@ private fun OnlineGroupContent(
                 item { DebtPanel(group, book, summary, vm) }
                 item { MemberBalances(state, book, summary, vm) }
                 item { SectionHeader("Khoản chi") }
-                item {
+                if (allRows.isEmpty()) {
+                    item {
+                        AppCard { Text("Chưa có khoản chi nào.", style = AppType.body, color = c.textMuted) }
+                    }
+                }
+                // Mỗi khoản là một mục riêng để LazyColumn chỉ dựng phần đang thấy
+                items(allRows, key = { "expense:${it.id}" }) { row ->
                     AppCard(padding = 0.dp) {
-                        if (allRows.isEmpty()) {
-                            Text(
-                                "Chưa có khoản chi nào.",
-                                Modifier.padding(16.dp), style = AppType.body, color = c.textMuted
-                            )
-                        }
-                        allRows.forEach { row ->
-                            ListRow(
-                                Icons.Rounded.Receipt, row.title,
-                                if (row.voided) "Đã hủy · không tính vào công nợ"
-                                else "${book.label(row.paidBy)} trả · chia ${row.participants.size} người",
-                                Tone.Info, onClick = { detailRow = row }
-                            ) {
-                                Text(row.amount.vnd(), style = AppType.bodyBold, color = if (row.voided) c.textMuted else c.text)
-                            }
+                        ListRow(
+                            Icons.Rounded.Receipt, row.title,
+                            if (row.voided) "Đã hủy · không tính vào công nợ"
+                            else "${book.label(row.paidBy)} trả · chia ${row.participants.size} người",
+                            Tone.Info, onClick = { detailRow = row }
+                        ) {
+                            Text(row.amount.vnd(), style = AppType.bodyBold, color = if (row.voided) c.textMuted else c.text)
                         }
                     }
                 }
@@ -1018,7 +1016,8 @@ private fun MemberBalances(
                 ) {
                     MemberAvatar(name(id), i)
                     Column(Modifier.weight(1f)) {
-                        Text(if (id == me) "${name(id)} (bạn)" else name(id), style = AppType.bodyStrong, color = c.text)
+                        // Tên có thể trùng: người khác luôn kèm 6 ký tự cuối UID
+                        Text(if (id == me) "${name(id)} (bạn)" else book.label(id), style = AppType.bodyStrong, color = c.text)
                         val role = when {
                             !group.isMember(id) -> "Đã rời · "
                             group.isOwner(id) -> "Chủ nhóm · "
