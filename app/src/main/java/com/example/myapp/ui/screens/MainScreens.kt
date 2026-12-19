@@ -616,7 +616,10 @@ fun ReportScreen() {
             icon = { Icon(Icons.Rounded.Download, null) },
             title = { Text("Xuất báo cáo") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text("Định dạng file", style = AppType.labelLarge, color = c.text)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
