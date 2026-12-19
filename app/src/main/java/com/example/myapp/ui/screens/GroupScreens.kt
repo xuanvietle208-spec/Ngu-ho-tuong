@@ -62,6 +62,9 @@ import com.example.myapp.data.vnd
 import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
 import com.example.myapp.ui.AppCard
+import com.example.myapp.ui.AppIconButton
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import com.example.myapp.ui.AppChip
 import com.example.myapp.ui.AppField
 import com.example.myapp.ui.AppFab
@@ -98,6 +101,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import com.example.myapp.data.DebtSummary
 import com.example.myapp.data.canLeave
+import com.example.myapp.data.canRemove
 import com.example.myapp.data.fits
 import com.example.myapp.data.allows
 import kotlinx.coroutines.Dispatchers
@@ -223,7 +227,10 @@ fun GroupsScreen() {
                         )
                     }
 
-                    state.groups.forEach { group ->
+                    // Nhóm đang xóa dở: thành viên không còn thấy; chủ nhóm vẫn thấy để xóa nốt
+                    state.groups
+                        .filter { !it.deleting || it.isOwner(inbox.uid) }
+                        .forEach { group ->
                         AppCard {
                             Text(
                                 group.name,
@@ -234,9 +241,13 @@ fun GroupsScreen() {
                             Spacer(Modifier.height(4.dp))
 
                             Text(
-                                "${group.memberCount} thành viên",
+                                if (group.deleting) {
+                                    "Đang xóa dở. Mở nhóm và bấm biểu tượng thùng rác để xóa nốt."
+                                } else {
+                                    "${group.memberCount} thành viên"
+                                },
                                 style = AppType.body,
-                                color = c.textMuted
+                                color = if (group.deleting) c.expense else c.textMuted
                             )
 
                             TextButton(
@@ -250,7 +261,7 @@ fun GroupsScreen() {
                                 Text("Xem thành viên")
                             }
 
-                            if (group.isOwner(inbox.uid)) {
+                            if (group.isOwner(inbox.uid) && !group.deleting) {
                                 InviteActions(
                                     groupId = group.id,
                                     items = inbox.invites,
@@ -408,7 +419,19 @@ fun GroupDetailScreen(id: String) {
     val suggestions = g.suggestions()
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(g.name, onBack = { nav.pop() })
+            TopBar(g.name, onBack = { nav.pop() }) {
+                GroupManageActions(
+                    name = g.name,
+                    deleteDetail = "Xóa nhóm ${g.name} cùng ${g.expenses.size} khoản chi và lịch sử thanh toán. Không khôi phục được.",
+                    error = vm.manageError,
+                    busy = false,
+                    onDismiss = vm::clearManageError,
+                    onRename = vm::rename,
+                    onDelete = {
+                        vm.delete().also { done -> if (done) nav.pop() }
+                    }
+                )
+            }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
                     Text("Tổng chi nhóm · ${g.members.size} thành viên · ${g.expenses.size} khoản", style = AppType.labelLarge, color = c.onHero)
@@ -868,11 +891,54 @@ fun OnlineGroupDetailScreen(id: String) {
             initialValue = OnlineDetailState.Loading
         )
 
+    val expenseVm = appViewModel {
+        OnlineExpenseViewModel(
+            id,
+            onlineExpenses,
+            auth
+        )
+    }
+
+    // Xóa nhóm xong thì quay lại danh sách nhóm
+    LaunchedEffect(expenseVm.closed) {
+        if (expenseVm.closed) nav.pop()
+    }
+
     Column(Modifier.fillMaxSize()) {
         TopBar(
             "Chi tiết nhóm",
             onBack = { nav.pop() }
-        )
+        ) {
+            val ready = detail as? OnlineDetailState.Ready
+
+            if (ready != null && ready.group.isOwner(ready.viewerUid)) {
+                GroupManageActions(
+                    name = ready.group.name,
+                    deleteDetail = "Xóa hẳn nhóm ${ready.group.name} với mọi thành viên, cùng toàn bộ khoản chi, " +
+                            "lịch sử trả nợ và mã mời. Không khôi phục được.",
+                    error = expenseVm.message.takeIf { it.isNotBlank() && !expenseVm.busy },
+                    busy = expenseVm.busy,
+                    onDismiss = expenseVm::clearMessage,
+                    onRename = { name ->
+                        expenseVm.renameGroup(ready.group, ready.viewerUid, name)
+                        true
+                    },
+                    onDelete = {
+                        expenseVm.deleteGroup(ready.group, ready.viewerUid)
+                        false
+                    }
+                )
+            }
+        }
+
+        (detail as? OnlineDetailState.Ready)?.takeIf { it.group.deleting }?.let {
+            Text(
+                "Nhóm đang được xóa dở nên không ghi thêm được. " +
+                        "Chủ nhóm bấm biểu tượng thùng rác để xóa nốt.",
+                Modifier.padding(16.dp),
+                color = c.expense
+            )
+        }
 
         when (val state = detail) {
             OnlineDetailState.Loading -> {
@@ -926,13 +992,6 @@ fun OnlineGroupDetailScreen(id: String) {
 
             is OnlineDetailState.Ready -> {
                 val group = state.group
-                val expenseVm = appViewModel {
-                    OnlineExpenseViewModel(
-                        id,
-                        onlineExpenses,
-                        auth
-                    )
-                }
 
                 val book by expenseVm.book.collectAsStateWithLifecycle(initialValue = ExpenseBook())
                 LazyColumn(
@@ -1044,12 +1103,16 @@ fun OnlineGroupDetailScreen(id: String) {
                             )
                         }
 
+                        // Khoản chi đã hủy vẫn được giữ trên máy chủ để đối soát,
+                        // nhưng không hiện trong danh sách nữa.
+                        val activeRows = book.rows.filterNot { it.voided }
+
                         item {
-                            SectionHeader("Khoản chi (${book.rows.count { !it.voided }})")
+                            SectionHeader("Khoản chi (${activeRows.size})")
                         }
 
                         items(
-                            book.rows,
+                            activeRows,
                             key = { "expense:${it.id}" }
                         ) { row ->
                             AppCard {
@@ -1090,23 +1153,24 @@ fun OnlineGroupDetailScreen(id: String) {
                                     color = c.textMuted
                                 )
 
-                                if (row.voided) {
-                                    Text(
-                                        "Đã hủy · Không tính vào công nợ",
-                                        color = c.expense
-                                    )
-                                } else if (row.author == book.uid) {
+                                if (row.canVoid(group, book.uid)) {
                                     ConfirmAction(
                                         "Hủy khoản chi",
                                         "${row.title} · ${row.amount.vnd()}\n" +
-                                                "Giữ lịch sử và tính lại công nợ. Không hoàn tiền.",
+                                                "Khoản chi sẽ biến mất khỏi danh sách và công nợ được tính lại. Không hoàn tiền.",
                                         expenseVm
                                     ) {
                                         expenseVm.voidExpense(
+                                            group,
                                             book,
                                             row
                                         )
                                     }
+                                } else if (row.author == book.uid && !row.voided) {
+                                    Text(
+                                        "Không hủy được vì có người đã rời nhóm.",
+                                        color = c.textMuted
+                                    )
                                 }
                             }
                         }
@@ -1158,6 +1222,38 @@ fun OnlineGroupDetailScreen(id: String) {
                                     style = AppType.body,
                                     color = c.textMuted
                                 )
+                            }
+
+                            // Chủ nhóm mời người khác ra; chỉ khi họ đã hết nợ
+                            if (
+                                group.isOwner(state.viewerUid) &&
+                                !owner &&
+                                book.uid == state.viewerUid
+                            ) {
+                                val removable = remember(group, book, uid) {
+                                    book.canRemove(group, uid)
+                                }
+
+                                if (removable) {
+                                    ConfirmAction(
+                                        "Mời ra khỏi nhóm",
+                                        "${book.label(uid)} sẽ không còn xem được nhóm ${group.name}. " +
+                                                "Các khoản chi cũ có người này vẫn được giữ.",
+                                        expenseVm
+                                    ) {
+                                        expenseVm.removeMember(
+                                            group,
+                                            book,
+                                            uid
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        "Cần tất toán công nợ với người này trước khi mời ra.",
+                                        style = AppType.body,
+                                        color = c.textMuted
+                                    )
+                                }
                             }
                         }
                     }
@@ -1328,6 +1424,82 @@ private fun ExpenseForm(
             )
         }
 
+    }
+}
+
+// Nút sửa tên và xóa nhóm trên thanh tiêu đề, kèm hai hộp thoại xác nhận.
+// onRename / onDelete trả về true khi xong việc để đóng hộp thoại; nhóm online
+// chạy nền nên trả false và đóng khi máy chủ xác nhận.
+@Composable
+private fun GroupManageActions(
+    name: String,
+    deleteDetail: String,
+    error: String?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onRename: (String) -> Boolean,
+    onDelete: () -> Boolean
+) {
+    val c = AppTheme.colors
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable(name) { mutableStateOf(name) }
+
+    AppIconButton(Icons.Rounded.Edit, "Đổi tên nhóm", {
+        onDismiss()
+        draft = name
+        renaming = true
+    }, tint = c.primary)
+    AppIconButton(Icons.Rounded.Delete, "Xóa nhóm", {
+        onDismiss()
+        deleting = true
+    }, tint = c.expense)
+
+    if (renaming) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) renaming = false },
+            title = { Text("Đổi tên nhóm") },
+            text = {
+                AppField(
+                    label = "Tên nhóm",
+                    value = draft,
+                    onChange = { draft = it.take(100) },
+                    error = error
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && draft.trim().isNotEmpty() && draft.trim() != name,
+                    onClick = { if (onRename(draft)) renaming = false }
+                ) { Text("Lưu") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { renaming = false }) { Text("Hủy") }
+            }
+        )
+    }
+
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) deleting = false },
+            title = { Text("Xóa nhóm?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(deleteDetail, style = AppType.body, color = c.text)
+                    error?.let { Text(it, style = AppType.body, color = c.expense) }
+                    if (busy) Text("Đang xóa trên máy chủ…", style = AppType.body, color = c.textMuted)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = { if (onDelete()) deleting = false }
+                ) { Text("Xóa nhóm", color = c.expense) }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { deleting = false }) { Text("Quay lại") }
+            }
+        )
     }
 }
 
