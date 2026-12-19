@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,85 +104,118 @@ fun AddTxnScreen(initial: TxType) {
     val imeOpen = WindowInsets.isImeVisible
     val amountColor = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.income; TxType.TRANSFER -> c.text }
 
+    val config = LocalConfiguration.current
+    val shortScreen = config.screenHeightDp < 500
+    // Rộng từ 840dp, hoặc rộng từ 560dp mà thấp (điện thoại nằm ngang): chia hai khung.
+    val twoPane = config.screenWidthDp >= 840 || (config.screenWidthDp >= 560 && shortScreen)
+    // Điện thoại nằm ngang mở bàn phím chữ: bàn phím chiếm gần hết chiều cao, nên tạm ẩn
+    // tiêu đề, nút Lưu và khung số tiền để ô đang gõ không bị che.
+    val typingOnShort = imeOpen && shortScreen
+    val amountBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Số tiền", style = AppType.labelLarge, color = c.text)
+            // Chưa nhập thì "0 đ" để màu chữ phụ, tránh trông như đang báo lỗi.
+            AmountBox(
+                if (vm.amount.isEmpty()) "0 đ" else grouped(vm.amount) + " đ",
+                vm.amountError != null,
+                if (vm.amount.isEmpty()) c.textMuted else amountColor,
+                big = !(twoPane && shortScreen),
+            )
+            vm.amountError?.let { Text(it, style = AppType.caption, color = c.expense) }
+        }
+    }
+    val formBlock: @Composable ColumnScope.() -> Unit = {
+        if (t != TxType.TRANSFER) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Danh mục", style = AppType.labelLarge, color = c.text)
+                CategoryGrid(vm.categories, vm.categoryId) { vm.categoryId = it }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(if (t == TxType.TRANSFER) "Từ ví" else "Ví", style = AppType.labelLarge, color = c.text)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                data.wallets.forEach { AppChip(it.name, vm.walletId == it.id, it.icon) { vm.walletId = it.id } }
+            }
+        }
+        if (t == TxType.TRANSFER) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Đến ví", style = AppType.labelLarge, color = c.text)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    data.wallets.forEach { AppChip(it.name, vm.toWalletId == it.id, it.icon) { vm.toWalletId = it.id } }
+                }
+                vm.walletError?.let { Text(it, style = AppType.caption, color = c.expense) }
+            }
+        }
+        AppField("Ghi chú", vm.note, { vm.note = it }, placeholder = "Không bắt buộc", leading = Icons.Rounded.EditNote)
+        AppCard(radius = 20.dp, padding = 0.dp) {
+            Row(
+                Modifier.fillMaxWidth().clickable { showDatePicker = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PastelBadge(Icons.Rounded.CalendarMonth, "calendar")
+                Column(Modifier.weight(1f)) {
+                    Text("Ngày giao dịch", style = AppType.bodyStrong, color = c.text)
+                    Text(FinanceDate.label(vm.day), style = AppType.body, color = c.textMuted)
+                }
+                Icon(Icons.Rounded.ChevronRight, "Chọn ngày", tint = c.textMuted)
+            }
+        }
+
+        vm.dateError?.let {
+            Text(
+                text = it,
+                color = c.expense,
+                style = AppType.body
+            )
+        }
+
+        AppCard(radius = 20.dp, padding = 0.dp) {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Switch) { vm.recurring = !vm.recurring }.padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PastelBadge(Icons.Rounded.Repeat, "repeat")
+                Column(Modifier.weight(1f)) {
+                    Text("Lặp lại hằng tháng", style = AppType.bodyStrong, color = c.text)
+                    Text("Tự tạo vào ngày ${"%02d".format(FinanceDate.day(vm.day))} mỗi tháng", style = AppType.body, color = c.textMuted)
+                }
+                Switch(checked = vm.recurring, onCheckedChange = null)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        TopBar("Giao dịch mới", onBack = { nav.pop() }, navIcon = Icons.Rounded.Close, actions = {
+        if (!typingOnShort) TopBar("Giao dịch mới", onBack = { nav.pop() }, navIcon = Icons.Rounded.Close, actions = {
             AppIconButton(Icons.Rounded.DocumentScanner, "Quét hóa đơn", { nav.push(Route.Scan) }, tint = AppTheme.colors.text, filled = true)
         })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Số tiền", style = AppType.labelLarge, color = c.text)
-                // Chưa nhập thì "0 đ" để màu chữ phụ, tránh trông như đang báo lỗi.
-                AmountBox(
-                    if (vm.amount.isEmpty()) "0 đ" else grouped(vm.amount) + " đ",
-                    vm.amountError != null,
-                    if (vm.amount.isEmpty()) c.textMuted else amountColor,
-                    big = true,
-                )
-                vm.amountError?.let { Text(it, style = AppType.caption, color = c.expense) }
-            }
-            if (t != TxType.TRANSFER) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Danh mục", style = AppType.labelLarge, color = c.text)
-                    CategoryGrid(vm.categories, vm.categoryId) { vm.categoryId = it }
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (t == TxType.TRANSFER) "Từ ví" else "Ví", style = AppType.labelLarge, color = c.text)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    data.wallets.forEach { AppChip(it.name, vm.walletId == it.id, it.icon) { vm.walletId = it.id } }
-                }
-            }
-            if (t == TxType.TRANSFER) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Đến ví", style = AppType.labelLarge, color = c.text)
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        data.wallets.forEach { AppChip(it.name, vm.toWalletId == it.id, it.icon) { vm.toWalletId = it.id } }
+        if (twoPane) {
+            // Màn rộng: bên trái biểu mẫu, bên phải số tiền và bàn phím số.
+            // Màn thấp (điện thoại nằm ngang): nút Lưu đưa sang khung trái và phím thấp lại,
+            // để ô số tiền luôn còn chỗ hiển thị.
+            Row(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
+                        formBlock()
                     }
-                    vm.walletError?.let { Text(it, style = AppType.caption, color = c.expense) }
+                    if (shortScreen && !typingOnShort) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp))
+                }
+                if (!typingOnShort) Column(Modifier.width(if (shortScreen) 340.dp else 400.dp).fillMaxHeight()) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 4.dp)) { amountBlock() }
+                    if (!shortScreen) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
+                    if (!imeOpen) NumberPad(keyHeight = when { config.screenHeightDp < 400 -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
                 }
             }
-            AppField("Ghi chú", vm.note, { vm.note = it }, placeholder = "Không bắt buộc", leading = Icons.Rounded.EditNote)
-            AppCard(radius = 20.dp, padding = 0.dp) {
-                Row(
-                    Modifier.fillMaxWidth().clickable { showDatePicker = true }.padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PastelBadge(Icons.Rounded.CalendarMonth, "calendar")
-                    Column(Modifier.weight(1f)) {
-                        Text("Ngày giao dịch", style = AppType.bodyStrong, color = c.text)
-                        Text(FinanceDate.label(vm.day), style = AppType.body, color = c.textMuted)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, "Chọn ngày", tint = c.textMuted)
-                }
+        } else {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
+                amountBlock()
+                formBlock()
             }
-
-            vm.dateError?.let {
-                Text(
-                    text = it,
-                    color = c.expense,
-                    style = AppType.body
-                )
-            }
-
-            AppCard(radius = 20.dp, padding = 0.dp) {
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Switch) { vm.recurring = !vm.recurring }.padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PastelBadge(Icons.Rounded.Repeat, "repeat")
-                    Column(Modifier.weight(1f)) {
-                        Text("Lặp lại hằng tháng", style = AppType.bodyStrong, color = c.text)
-                        Text("Tự tạo vào ngày ${"%02d".format(FinanceDate.day(vm.day))} mỗi tháng", style = AppType.body, color = c.textMuted)
-                    }
-                    Switch(checked = vm.recurring, onCheckedChange = null)
-                }
-            }
-            Spacer(Modifier.height(4.dp))
+            AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
+            // Bàn phím số riêng cho ô số tiền; ẩn khi bàn phím hệ thống đang mở (nhập ghi chú).
+            if (!imeOpen) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
         }
-        AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
-        // Bàn phím số riêng cho ô số tiền; ẩn khi bàn phím hệ thống đang mở (nhập ghi chú).
-        if (!imeOpen) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
     }
     if (showDatePicker) {
         DayPickerDialog(

@@ -365,7 +365,7 @@ fun WalletMoveScreen(id: String, incoming: Boolean) {
             "Tiếp tục", { if (vm.save()) nav.pop() },
             Modifier.padding(16.dp), enabled = vm.amount > 0 && error == null,
         )
-        NumberPad(vm::key)
+        NumberPad(onKey = vm::key)
     }
 }
 

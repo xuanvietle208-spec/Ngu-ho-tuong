@@ -54,6 +54,15 @@ interface GroupInviteRepository {
 
 internal const val INVITE_TTL_MS = 600_000L
 
+/** Thời điểm mã mời/yêu cầu này hết hiệu lực. */
+internal fun GroupInvite.expiresAtMillis(): Long = createdAt.toDate().time + INVITE_TTL_MS
+
+internal fun GroupInvite.isActiveAt(nowMillis: Long): Boolean = nowMillis < expiresAtMillis()
+
+/** Số yêu cầu xin vào nhóm còn hiệu lực; không tính mã mời chưa ai dùng và các yêu cầu đã hết hạn. */
+internal fun List<GroupInvite>.activeJoinRequests(groupId: String, nowMillis: Long): Int =
+    count { it.groupId == groupId && it.requesterUid != null && it.isActiveAt(nowMillis) }
+
 internal object InviteCode {
     private const val ALPHABET =
         "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
