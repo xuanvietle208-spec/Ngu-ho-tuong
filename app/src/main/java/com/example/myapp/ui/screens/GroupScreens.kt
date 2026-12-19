@@ -2,6 +2,10 @@
 
 package com.example.myapp.ui.screens
 
+import com.example.myapp.ui.BtnStyle
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapp.ui.navigation.LocalNav
@@ -159,6 +163,51 @@ private fun GroupEmpty(title: String, body: String) {
     }
 }
 
+// Hộp tạo nhóm: icon, câu giải thích, ô tên có đếm ký tự, nút chính tô đậm
+@Composable
+private fun CreateGroupDialog(
+    name: String,
+    onName: (String) -> Unit,
+    error: String?,
+    busy: Boolean,
+    onCreate: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = AppTheme.colors
+    val focus = remember { FocusRequester() }
+    Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.card)
+                .verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(Icons.Rounded.GroupAdd, null, tint = c.primary, modifier = Modifier.size(40.dp))
+            Spacer(Modifier.height(12.dp))
+            Text("Tạo nhóm mới", style = AppType.titleCard, color = c.text, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text("Bạn sẽ là chủ nhóm và mời bạn bè bằng mã.", style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
+            AppField(
+                label = "Tên nhóm",
+                value = name,
+                onChange = onName,
+                modifier = Modifier.focusRequester(focus),
+                placeholder = "Du lịch Đà Lạt",
+                error = error,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Text("Đổi được sau khi tạo", style = AppType.caption, color = c.textMuted, modifier = Modifier.weight(1f))
+                Text("${name.trim().length}/100", style = AppType.caption, color = if (name.trim().length > 100) c.expense else c.textMuted)
+            }
+            Spacer(Modifier.height(18.dp))
+            AppButton(if (busy) "Đang tạo nhóm…" else "Tạo nhóm", onCreate, enabled = !busy)
+            AppButton("Hủy", onDismiss, style = BtnStyle.Text, enabled = !busy)
+        }
+    }
+    // Mở hộp là gõ được ngay
+    LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
 // ---------------- S12 Danh sách nhóm ----------------
 @Composable
 fun GroupsScreen() {
@@ -233,49 +282,13 @@ fun GroupsScreen() {
         }
     }
     if (vm.onlineDialogOpen) {
-        AlertDialog(
-            onDismissRequest = vm::closeOnlineGroupDialog,
-            title = {
-                Text("Tạo nhóm trực tuyến")
-            },
-            text = {
-                Column(
-                    verticalArrangement =
-                        Arrangement.spacedBy(12.dp)
-                ) {
-                    AppField(
-                        label = "Tên nhóm",
-                        value = vm.onlineGroupName,
-                        onChange = vm::onOnlineGroupName,
-                        placeholder = "Du lịch Đà Lạt",
-                        error = vm.onlineGroupError
-                    )
-
-                    if (vm.isCreatingGroup) {
-                        Text(
-                            "Đang tạo nhóm trên máy chủ...",
-                            style = AppType.body,
-                            color = c.textMuted
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = vm::createOnlineGroup,
-                    enabled = !vm.isCreatingGroup
-                ) {
-                    Text("Tạo nhóm")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = vm::closeOnlineGroupDialog,
-                    enabled = !vm.isCreatingGroup
-                ) {
-                    Text("Hủy")
-                }
-            }
+        CreateGroupDialog(
+            name = vm.onlineGroupName,
+            onName = vm::onOnlineGroupName,
+            error = vm.onlineGroupError,
+            busy = vm.isCreatingGroup,
+            onCreate = vm::createOnlineGroup,
+            onDismiss = vm::closeOnlineGroupDialog,
         )
     }
 }
