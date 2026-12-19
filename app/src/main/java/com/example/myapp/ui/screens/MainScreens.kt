@@ -250,8 +250,8 @@ fun OverviewScreen() {
             }
             // Thu / chi tháng: hai thẻ trắng
             Row(pad.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MonthStat(Icons.Rounded.SouthWest, "Thu tháng $currentMonth", if (hide) "••••" else monthData.monthIncome.vndSigned(true), Modifier.weight(1f))
-                MonthStat(Icons.Rounded.NorthEast, "Chi tháng $currentMonth", if (hide) "••••" else monthData.monthExpense.vndSigned(false), Modifier.weight(1f))
+                MonthStat(Icons.Rounded.SouthWest, "Thu tháng $currentMonth", if (hide) "••••" else monthData.monthIncome.vndSigned(true), if (hide) c.text else c.income, Modifier.weight(1f))
+                MonthStat(Icons.Rounded.NorthEast, "Chi tháng $currentMonth", if (hide) "••••" else monthData.monthExpense.vndSigned(false), if (hide) c.text else c.expense, Modifier.weight(1f))
             }
             // Tiện ích: lưới 4 cột biểu tượng tròn màu nhạt
             Column(pad) {
@@ -315,7 +315,7 @@ private fun HeroAction(icon: ImageVector, label: String, modifier: Modifier, onC
 }
 
 @Composable
-private fun MonthStat(icon: ImageVector, label: String, value: String, modifier: Modifier) {
+private fun MonthStat(icon: ImageVector, label: String, value: String, valueColor: Color, modifier: Modifier) {
     val c = AppTheme.colors
     Row(
         modifier.clip(RoundedCornerShape(20.dp)).background(c.card).padding(14.dp),
@@ -326,7 +326,7 @@ private fun MonthStat(icon: ImageVector, label: String, value: String, modifier:
         }
         Column {
             Text(label, style = AppType.caption, color = c.textMuted, maxLines = 2)
-            Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(value, style = AppType.bodyBold, color = valueColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

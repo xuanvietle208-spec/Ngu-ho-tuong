@@ -459,7 +459,7 @@ fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.c
     } else "${cat.name} · ${walletName(t.walletId)}"
     val (amountText, amountColor) = when (t.type) {
         TxType.EXPENSE -> t.amount.vndSigned(false) to c.expense
-        TxType.INCOME -> t.amount.vndSigned(true) to c.primary
+        TxType.INCOME -> t.amount.vndSigned(true) to c.income
         TxType.TRANSFER -> t.amount.vnd() to c.text
     }
     Row(

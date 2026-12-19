@@ -459,7 +459,7 @@ fun GroupDetailScreen(id: String) {
                             }
                             Text(
                                 when { b > 0 -> b.vndSigned(true); b < 0 -> (-b).vndSigned(false); else -> "0 đ" },
-                                style = AppType.bodyBold, color = if (b > 0) c.primary else if (b < 0) c.expense else c.textMuted,
+                                style = AppType.bodyBold, color = if (b > 0) c.income else if (b < 0) c.expense else c.textMuted,
                             )
                         }
                     }
