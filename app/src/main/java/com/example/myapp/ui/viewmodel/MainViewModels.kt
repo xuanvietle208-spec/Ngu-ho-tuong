@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapp.data.AuthRepository
+import com.example.myapp.data.FinanceExporter
 import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.SettingsRepository
 import com.example.myapp.data.TxType
@@ -20,6 +21,9 @@ import com.example.myapp.domain.ReportDateUtils
 import com.example.myapp.domain.ReportPeriod
 import com.example.myapp.domain.ExpenseAnalytics
 import com.example.myapp.domain.ExpenseComparison
+import com.example.myapp.domain.ExportFormat
+import com.example.myapp.domain.ExportReport
+import com.example.myapp.domain.FinanceExport
 import com.example.myapp.domain.MonthlyExpense
 
 class OverviewViewModel(
@@ -36,7 +40,8 @@ class OverviewViewModel(
 }
 
 class ReportViewModel(
-    finance: FinanceRepository
+    finance: FinanceRepository,
+    private val exporter: FinanceExporter? = null,
 ) : ViewModel() {
 
     // Dữ liệu tài chính gốc
@@ -108,6 +113,31 @@ class ReportViewModel(
         range: DateRange
     ): FinanceData {
         return source.forRange(range)
+    }
+
+    fun buildExportReport(
+        source: FinanceData,
+        filterType: TxType?,
+        range: DateRange,
+        allTime: Boolean,
+        title: String,
+    ): ExportReport = FinanceExport.buildReport(
+        data = source,
+        filterType = filterType,
+        fromDate = if (allTime) null else range.startDate,
+        toDate = if (allTime) null else range.endDate,
+        title = title,
+    )
+
+    fun exportToCache(report: ExportReport, format: ExportFormat): java.io.File =
+        requireNotNull(exporter) { "Chưa khởi tạo bộ xuất file" }.exportToCache(report, format)
+
+    fun exportToStream(report: ExportReport, format: ExportFormat, out: java.io.OutputStream) {
+        val exp = requireNotNull(exporter) { "Chưa khởi tạo bộ xuất file" }
+        when (format) {
+            ExportFormat.PDF -> exp.exportPdf(report, out)
+            ExportFormat.EXCEL -> exp.exportExcelCsv(report, out)
+        }
     }
 
     // Lấy dữ liệu biểu đồ 6 tháng

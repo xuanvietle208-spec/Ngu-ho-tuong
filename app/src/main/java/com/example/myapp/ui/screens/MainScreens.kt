@@ -1,7 +1,15 @@
 package com.example.myapp.ui.screens
 
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import com.example.myapp.domain.ExportFormat
+import com.example.myapp.domain.ExportReport
 import com.example.myapp.ui.IncomeExpenseChart
 import com.example.myapp.ui.PillToggle
 import androidx.compose.material3.DropdownMenu
@@ -384,7 +392,8 @@ fun BudgetRow(budget: BudgetStatus) {
 fun ReportScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    val vm = appViewModel { ReportViewModel(finance) }
+    val context = LocalContext.current
+    val vm = appViewModel { ReportViewModel(finance, financeExporter) }
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()
     val range = remember(today, vm.period, vm.offset) { vm.getRange(today) }
@@ -403,8 +412,33 @@ fun ReportScreen() {
     }
     val palette = listOf(c.primary, c.tertiary, c.warningBar, c.secondary, c.expense, c.outlineStrong)
     val s = remember(reportData, range, vm.period, today) { vm.series(reportData, range, today) }
+
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportFormat by remember { mutableStateOf(ExportFormat.PDF) }
+    var exportFilterIndex by remember { mutableStateOf(0) } // 0: Thu & Chi, 1: Chi, 2: Thu
+    var exportAllTime by remember { mutableStateOf(false) }
+    var pendingSaveReport by remember { mutableStateOf<Pair<ExportReport, ExportFormat>?>(null) }
+
+    val createDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*"),
+    ) { uri ->
+        val pending = pendingSaveReport
+        pendingSaveReport = null
+        if (uri != null && pending != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    vm.exportToStream(pending.first, pending.second, out)
+                } ?: error("Không mở được tệp để ghi")
+            }.onSuccess {
+                Toast.makeText(context, "Đã lưu báo cáo thành công", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Lỗi lưu file: ${it.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
-        TopBar("Báo cáo", actions = { AppIconButton(Icons.Rounded.Download, "Xuất báo cáo", {}, tint = c.text, filled = true) })
+        TopBar("Báo cáo", actions = { AppIconButton(Icons.Rounded.Download, "Xuất báo cáo", { showExportDialog = true }, tint = c.text, filled = true) })
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -569,6 +603,64 @@ fun ReportScreen() {
                 }
             }
         }
+    }
+    if (showExportDialog) {
+        val filterType = listOf(null, TxType.EXPENSE, TxType.INCOME)[exportFilterIndex]
+        val exportTitle = if (exportAllTime) "Báo cáo Thu - Chi (Tất cả)" else "Báo cáo Thu - Chi ($reportTitle)"
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            icon = { Icon(Icons.Rounded.Download, null) },
+            title = { Text("Xuất báo cáo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Định dạng file", style = AppType.labelLarge, color = c.text)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppChip("PDF (có bảng)", exportFormat == ExportFormat.PDF) { exportFormat = ExportFormat.PDF }
+                        AppChip("Excel (.csv)", exportFormat == ExportFormat.EXCEL) { exportFormat = ExportFormat.EXCEL }
+                    }
+                    Text("Loại giao dịch", style = AppType.labelLarge, color = c.text)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Thu & Chi", "Chi tiêu", "Thu nhập").forEachIndexed { idx, label ->
+                            AppChip(label, exportFilterIndex == idx) { exportFilterIndex = idx }
+                        }
+                    }
+                    Text("Phạm vi", style = AppType.labelLarge, color = c.text)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppChip("Kỳ đang xem", !exportAllTime) { exportAllTime = false }
+                        AppChip("Tất cả", exportAllTime) { exportAllTime = true }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        val report = vm.buildExportReport(data, filterType, range, exportAllTime, exportTitle)
+                        runCatching {
+                            val file = vm.exportToCache(report, exportFormat)
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = exportFormat.mimeType
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "Chia sẻ / Mở báo cáo"))
+                        }.onFailure {
+                            Toast.makeText(context, "Không thể chia sẻ: ${it.message}", Toast.LENGTH_SHORT).show()
+                        }
+                        showExportDialog = false
+                    }) { Text("Chia sẻ") }
+                    TextButton(onClick = {
+                        val report = vm.buildExportReport(data, filterType, range, exportAllTime, exportTitle)
+                        pendingSaveReport = report to exportFormat
+                        showExportDialog = false
+                        createDocLauncher.launch("bao_cao_thu_chi.${exportFormat.extension}")
+                    }) { Text("Lưu file") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportDialog = false }) { Text("Hủy") }
+            },
+        )
     }
 }
 
