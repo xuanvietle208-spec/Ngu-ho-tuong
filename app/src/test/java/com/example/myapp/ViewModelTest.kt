@@ -1384,4 +1384,50 @@ class ViewModelTest {
         assertNull(vm.editingDateTxn)
     }
 
+    @Test fun reportViewModelPreservesPendingSaveAndWritesNonEmptyOutput() = kotlinx.coroutines.test.runTest {
+        val repo = FakeFinance()
+        val fakeExporter = object : com.example.myapp.data.FinanceExporter {
+            override fun exportToCache(
+                report: com.example.myapp.domain.ExportReport,
+                format: com.example.myapp.domain.ExportFormat,
+            ): java.io.File = java.io.File("dummy")
+
+            override fun exportPdf(
+                report: com.example.myapp.domain.ExportReport,
+                output: java.io.OutputStream,
+            ) {
+                output.write("PDF".toByteArray())
+            }
+
+            override fun exportExcelCsv(
+                report: com.example.myapp.domain.ExportReport,
+                output: java.io.OutputStream,
+            ) {
+                output.write(com.example.myapp.domain.FinanceExport.toCsv(report).toByteArray(Charsets.UTF_8))
+            }
+        }
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo, fakeExporter)
+        val range = vm.getRange(20261207)
+        val report = vm.buildExportReport(repo.data.value, null, range, true, "Báo cáo")
+
+        vm.prepareSaveExport(report, com.example.myapp.domain.ExportFormat.EXCEL)
+        assertEquals(com.example.myapp.domain.ExportFormat.EXCEL, vm.pendingSaveReport?.second)
+
+        val out = java.io.ByteArrayOutputStream()
+        var succeeded = false
+        val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+        vm.savePendingToStream(
+            openStream = { out },
+            onSuccess = {
+                succeeded = true
+                done.complete(Unit)
+            },
+            onError = { done.completeExceptionally(it) },
+        )
+        done.await()
+        assertTrue(succeeded)
+        assertTrue(out.toByteArray().isNotEmpty())
+        assertNull(vm.pendingSaveReport)
+    }
+
 }
