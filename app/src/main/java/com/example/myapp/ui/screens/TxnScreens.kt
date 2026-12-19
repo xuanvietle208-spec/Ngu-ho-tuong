@@ -104,7 +104,13 @@ fun AddTxnScreen(initial: TxType) {
     val imeOpen = WindowInsets.isImeVisible
     val amountColor = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.income; TxType.TRANSFER -> c.text }
 
-    val twoPane = LocalConfiguration.current.screenWidthDp >= 840
+    val config = LocalConfiguration.current
+    val shortScreen = config.screenHeightDp < 500
+    // Rộng từ 840dp, hoặc rộng từ 560dp mà thấp (điện thoại nằm ngang): chia hai khung.
+    val twoPane = config.screenWidthDp >= 840 || (config.screenWidthDp >= 560 && shortScreen)
+    // Điện thoại nằm ngang mở bàn phím chữ: bàn phím chiếm gần hết chiều cao, nên tạm ẩn
+    // tiêu đề, nút Lưu và khung số tiền để ô đang gõ không bị che.
+    val typingOnShort = imeOpen && shortScreen
     val amountBlock: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Số tiền", style = AppType.labelLarge, color = c.text)
@@ -113,7 +119,7 @@ fun AddTxnScreen(initial: TxType) {
                 if (vm.amount.isEmpty()) "0 đ" else grouped(vm.amount) + " đ",
                 vm.amountError != null,
                 if (vm.amount.isEmpty()) c.textMuted else amountColor,
-                big = true,
+                big = !(twoPane && shortScreen),
             )
             vm.amountError?.let { Text(it, style = AppType.caption, color = c.expense) }
         }
@@ -179,20 +185,25 @@ fun AddTxnScreen(initial: TxType) {
         Spacer(Modifier.height(4.dp))
     }
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        TopBar("Giao dịch mới", onBack = { nav.pop() }, navIcon = Icons.Rounded.Close, actions = {
+        if (!typingOnShort) TopBar("Giao dịch mới", onBack = { nav.pop() }, navIcon = Icons.Rounded.Close, actions = {
             AppIconButton(Icons.Rounded.DocumentScanner, "Quét hóa đơn", { nav.push(Route.Scan) }, tint = AppTheme.colors.text, filled = true)
         })
         if (twoPane) {
-            // Màn rộng: bên trái biểu mẫu, bên phải số tiền, nút Lưu và bàn phím số.
+            // Màn rộng: bên trái biểu mẫu, bên phải số tiền và bàn phím số.
+            // Màn thấp (điện thoại nằm ngang): nút Lưu đưa sang khung trái và phím thấp lại,
+            // để ô số tiền luôn còn chỗ hiển thị.
             Row(Modifier.weight(1f)) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
-                    formBlock()
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
+                        formBlock()
+                    }
+                    if (shortScreen && !typingOnShort) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp))
                 }
-                Column(Modifier.width(400.dp).fillMaxHeight()) {
+                if (!typingOnShort) Column(Modifier.width(if (shortScreen) 340.dp else 400.dp).fillMaxHeight()) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 4.dp)) { amountBlock() }
-                    AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
-                    if (!imeOpen) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
+                    if (!shortScreen) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
+                    if (!imeOpen) NumberPad(keyHeight = when { config.screenHeightDp < 400 -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
                 }
             }
         } else {
