@@ -28,7 +28,7 @@ fun FinanceData.toDb(): DbData {
     }
     return DbData(
         wallets = wallets.mapIndexed { i, w -> WalletEntity(w.id, i, w.name, w.balance, w.iconKey) },
-        txns = txns.mapIndexed { i, t -> TxnEntity(t.id, i, t.title, t.categoryId, t.walletId, t.toWalletId, t.amount, t.type.name, t.day) },
+        txns = txns.mapIndexed { i, t -> TxnEntity(t.id, i, t.title, t.categoryId, t.walletId, t.toWalletId, t.amount, t.type.name, t.day, t.nextRepeatDay) },
         budgets = budgets.mapIndexed { i, b -> BudgetEntity(b.categoryId, i, b.limit) },
         goals = goals.mapIndexed { i, g -> GoalEntity(i, g.name, g.target, g.saved) },
         groups = groupRows, members = members, expenses = expenses, paid = paid,
@@ -49,7 +49,8 @@ fun DbData.toModel() = FinanceData(
             toWalletId = it.toWalletId,
             amount = it.amount,
             type = TxType.valueOf(it.type),
-            day = FinanceDate.fromStoredDate(it.day)
+            day = FinanceDate.fromStoredDate(it.day),
+            nextRepeatDay = it.nextRepeatDay
         )
     },
     budgets = budgets.map { Budget(it.categoryId, it.limitAmount) },

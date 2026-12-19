@@ -10,6 +10,8 @@ import com.example.myapp.data.BackupInfo
 import com.example.myapp.data.BackupRepository
 import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.backupCounts
+import com.example.myapp.domain.FinanceDate
+import com.example.myapp.domain.postDueTransactions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -136,8 +138,12 @@ class BackupViewModel(
                     try {
                         // Nhóm chia tiền nằm trên Firestore riêng nên giữ nguyên.
                         // Chỉ báo thành công sau khi Room đã lưu xong.
-                        finance.updateAndAwait { restored.copy(groups = it.groups) }
-                        message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví vào máy."
+                        // Ghi bù trong cùng lần khôi phục để lỗi Room hoàn tác cả lịch và số dư.
+                        val ready = restored.postDueTransactions(FinanceDate.today())
+                        finance.updateAndAwait { ready.copy(groups = it.groups) }
+                        val extra = ready.txns.size - restored.txns.size
+                        message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví vào máy." +
+                            if (extra > 0) " Đã ghi bù $extra giao dịch lặp." else ""
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

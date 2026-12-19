@@ -27,6 +27,7 @@ data class Txn(
     val amount: Long,
     val type: TxType,
     val day: Int, // Ngày giao dịch theo định dạng YYYYMMDD
+    val nextRepeatDay: Int? = null, // Chỉ giao dịch gốc giữ lịch lặp
 )
 
 data class Budget(val categoryId: String, val limit: Long)

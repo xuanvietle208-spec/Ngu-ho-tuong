@@ -200,7 +200,8 @@ data class FinanceData(
         categoryId: String,
         walletId: String,
         toWalletId: String? = null,
-        day: Int = FinanceDate.today()
+        day: Int = FinanceDate.today(),
+        recurring: Boolean = false
     ): FinanceData {
         val error = FinanceDate.transactionDayError(day)
         require(error == null) { error.orEmpty() }
@@ -213,7 +214,8 @@ data class FinanceData(
             toWalletId = toWalletId,
             amount = amount,
             type = type,
-            day = day
+            day = day,
+            nextRepeatDay = if (recurring) firstRepeat(day, FinanceDate.today()) else null
         )
 
         val w = when (type) {
@@ -259,8 +261,11 @@ data class FinanceData(
 
         return copy(
             txns = txns.map {
-                if (it.id == txnId) it.copy(day = day)
-                else it
+                if (it.id != txnId || it.day == day) it
+                else it.copy(
+                    day = day,
+                    nextRepeatDay = it.nextRepeatDay?.let { firstRepeat(day, FinanceDate.today()) }
+                )
             }
         )
     }

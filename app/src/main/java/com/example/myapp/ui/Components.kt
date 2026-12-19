@@ -472,6 +472,12 @@ fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.c
         Column(Modifier.weight(1f)) {
             Text(t.title, style = AppType.bodyStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(meta, style = AppType.body, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            t.nextRepeatDay?.let { due ->
+                val waiting = due <= rememberToday()
+                val label = if (waiting) "Đang chờ" else "Lặp tháng"
+                Text("$label · ${com.example.myapp.domain.FinanceDate.format(due)}",
+                    style = AppType.caption, color = if (waiting) c.expense else c.primary)
+            }
         }
         Text(amountText, style = AppType.bodyBold, color = amountColor)
     }

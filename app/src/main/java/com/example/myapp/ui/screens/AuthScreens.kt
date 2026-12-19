@@ -27,12 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -75,7 +73,6 @@ import com.example.myapp.ui.viewmodel.appViewModel
 import com.example.myapp.ui.viewmodel.LoginViewModel
 import com.example.myapp.ui.viewmodel.RegisterViewModel
 import com.example.myapp.ui.viewmodel.ForgotViewModel
-import com.example.myapp.ui.viewmodel.LockViewModel
 import com.example.myapp.ui.AppButton
 import com.example.myapp.ui.AppCard
 import com.example.myapp.ui.AppField
@@ -310,66 +307,5 @@ fun ForgotScreen() {
             AppButton(if (vm.busy) "Đang gửi…" else "Gửi liên kết", vm::send, enabled = !vm.busy)
             AppButton("Quay lại đăng nhập", { nav.pop() }, style = BtnStyle.Text)
         }
-    }
-}
-
-/** S05: màn hình nhập PIN (demo: mã đúng là 1234). */
-@Composable
-fun LockScreen() {
-    val c = AppTheme.colors
-    val nav = LocalNav.current
-    val vm = appViewModel { LockViewModel(auth) }
-    Column(
-        Modifier.fillMaxSize().background(c.bg).padding(horizontal = 24.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(48.dp))
-        GradientMark(Icons.Rounded.Lock, 72.dp)
-        Spacer(Modifier.height(16.dp))
-        Text("Nhập mã PIN", style = AppType.titleScreen.copy(fontSize = 24.sp, lineHeight = 32.sp), color = c.text)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (vm.wrong) "Sai mã PIN, thử lại (demo: 1234)" else "Xin chào ${vm.firstName}, nhập PIN để mở ứng dụng",
-            style = AppType.body, color = if (vm.wrong) c.expense else c.textMuted, textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(28.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            for (i in 0 until 4) {
-                Box(
-                    Modifier.size(16.dp).clip(CircleShape)
-                        .background(if (i < vm.pin.length) c.primary else Color.Transparent)
-                        .then(if (i < vm.pin.length) Modifier else Modifier.border(2.dp, c.outlineStrong, CircleShape)),
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (r in listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("fp", "0", "del"))) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    for (k in r) {
-                        Box(
-                            Modifier.size(76.dp).clip(CircleShape)
-                                .background(if (k == "fp" || k == "del") Color.Transparent else c.card)
-                                .clickable {
-                                    when (k) {
-                                        "del" -> vm.delete()
-                                        "fp" -> nav.pop()
-                                        else -> vm.press(k) { nav.pop() }
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            when (k) {
-                                "fp" -> Icon(Icons.Rounded.Fingerprint, "Dùng vân tay", tint = c.primary, modifier = Modifier.size(32.dp))
-                                "del" -> Icon(Icons.AutoMirrored.Rounded.Backspace, "Xóa", tint = c.textMuted)
-                                else -> Text(k, style = AppType.headline, color = c.text, textAlign = TextAlign.Center)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Text("Quên mã PIN? Đăng nhập lại", style = AppType.labelLarge, color = c.primary, modifier = Modifier.clip(CircleShape).clickable { nav.reset(Route.Login) }.padding(horizontal = 12.dp, vertical = 12.dp))
     }
 }

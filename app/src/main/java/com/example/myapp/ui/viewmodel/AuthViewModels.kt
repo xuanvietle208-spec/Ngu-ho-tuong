@@ -100,23 +100,3 @@ class ForgotViewModel(private val auth: AuthRepository) : ViewModel() {
         }
     }
 }
-
-/** Mã PIN demo: 1234. */
-class LockViewModel(private val auth: AuthRepository) : ViewModel() {
-    var pin by mutableStateOf("")
-        private set
-    var wrong by mutableStateOf(false)
-        private set
-    val firstName get() = auth.session.value?.firstName ?: "bạn"
-
-    fun press(key: String, onUnlock: () -> Unit) {
-        if (pin.length >= 4) return
-        pin += key
-        wrong = false
-        if (pin.length == 4) {
-            if (pin == "1234") onUnlock() else { wrong = true; pin = "" }
-        }
-    }
-
-    fun delete() { pin = pin.dropLast(1) }
-}

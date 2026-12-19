@@ -68,6 +68,8 @@ import com.example.myapp.ui.viewmodel.ConfirmOcrViewModel
 import com.example.myapp.data.TxType
 import com.example.myapp.data.vnd
 import com.example.myapp.domain.FinanceDate
+import com.example.myapp.domain.firstRepeat
+import com.example.myapp.ui.rememberToday
 import com.example.myapp.ui.AmountBox
 import com.example.myapp.ui.AppButton
 import com.example.myapp.ui.CategoryGrid
@@ -99,6 +101,7 @@ fun AddTxnScreen(initial: TxType) {
     val vm = appViewModel { AddTxnViewModel(finance, initial) }
     val data by vm.data.collectAsStateWithLifecycle()
     val t = vm.type
+    val today = rememberToday()
     var showDatePicker by remember { mutableStateOf(false) }
 
     val imeOpen = WindowInsets.isImeVisible
@@ -177,7 +180,12 @@ fun AddTxnScreen(initial: TxType) {
                 PastelBadge(Icons.Rounded.Repeat, "repeat")
                 Column(Modifier.weight(1f)) {
                     Text("Lặp lại hằng tháng", style = AppType.bodyStrong, color = c.text)
-                    Text("Tự tạo vào ngày ${"%02d".format(FinanceDate.day(vm.day))} mỗi tháng", style = AppType.body, color = c.textMuted)
+                    val next = firstRepeat(vm.day, today)
+                    Text(
+                        if (vm.recurring) "Kỳ tới ${FinanceDate.format(next)}. App ghi bù khi mở, chỉ khi ví đủ tiền."
+                        else "Ngày ${FinanceDate.day(vm.day)} mỗi tháng hoặc ngày cuối tháng nếu tháng ngắn hơn.",
+                        style = AppType.body, color = c.textMuted,
+                    )
                 }
                 Switch(checked = vm.recurring, onCheckedChange = null)
             }

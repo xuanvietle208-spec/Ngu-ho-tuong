@@ -10,7 +10,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.myapp.ui.rememberToday
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.myapp.ui.App
@@ -26,8 +30,21 @@ class MainActivity : ComponentActivity() {
     }
     private val nav: NavViewModel by viewModels()
 
+    private val appLock = AppLock(this)
+
+    override fun onStop() {
+        if (!isChangingConfigurations) appLock.lock()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        appLock.dispose()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appLock.initialize()
         enableEdgeToEdge()
         nav.start(if (appViewModel.signedIn) Route.Main else Route.Intro)
         setContent {
@@ -39,7 +56,33 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             MyAppTheme(darkTheme = dark) {
-                if (appViewModel.ready) App(nav)
+                // Preserve Activity Result keys while the lock screen replaces the app
+                // so a document picker result can be delivered after authentication.
+                val unlockedState = rememberSaveableStateHolder()
+                if (appLock.locked) {
+                    UnlockScreen(appLock)
+                } else if (appViewModel.ready) {
+                    val today = rememberToday()
+                    LaunchedEffect(today) {
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            appViewModel.observeSchedules(today)
+                        }
+                    }
+                    LaunchedEffect(appViewModel.scheduleError) {
+                        if (appViewModel.scheduleError) {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "Chưa lưu được giao dịch lặp. Kiểm tra dung lượng và mở lại ứng dụng.",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalAppLock provides appLock) {
+                        unlockedState.SaveableStateProvider("unlocked") {
+                            App(nav)
+                        }
+                    }
+                }
             }
         }
     }
