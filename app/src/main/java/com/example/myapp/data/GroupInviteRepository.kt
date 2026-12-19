@@ -1,13 +1,14 @@
 package com.example.myapp.data
 
+import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
-import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import java.security.SecureRandom
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -81,8 +82,29 @@ class FirestoreGroupInviteRepository(
     private val auth: AuthRepository
 ) : GroupInviteRepository {
 
+    private companion object {
+        const val TAG = "GroupInviteRepo"
+    }
+
     private val codes
         get() = db.collection("groupInvites")
+
+    private val groups
+        get() = db.collection("sharedGroups")
+
+    private suspend fun deleteExpired(expired: List<GroupInvite>) {
+        for (chunk in expired.chunked(500)) {
+            try {
+                val batch = db.batch()
+                chunk.forEach { batch.delete(codes.document(it.code)) }
+                batch.commit().await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Chưa dọn được mã mời hết hạn", e)
+            }
+        }
+    }
 
     // Lấy phiên đăng nhập hiện tại
     private fun session(): Session =
@@ -151,9 +173,7 @@ class FirestoreGroupInviteRepository(
                                 .partition { now - it.createdAt.toDate().time < INVITE_TTL_MS }
 
                             if (expired.isNotEmpty()) {
-                                val batch = db.batch()
-                                expired.forEach { batch.delete(codes.document(it.code)) }
-                                batch.commit()
+                                deleteExpired(expired)
                             }
 
                             val items = active.sortedByDescending {
@@ -183,31 +203,8 @@ class FirestoreGroupInviteRepository(
     ): String {
 
         val uid = session().uid
-        val now = System.currentTimeMillis()
-
-        val existing = codes
-            .whereEqualTo("ownerUid", uid)
-            .get(Source.SERVER)
-            .await()
-            .documents
-            .filter { it.getString("groupId") == groupId }
-
-        val (active, expired) = existing.partition { doc ->
-            val createdAt = doc.getTimestamp("createdAt")?.toDate()?.time
-            createdAt != null && now - createdAt < INVITE_TTL_MS
-        }
-
-        if (expired.isNotEmpty()) {
-            val batch = db.batch()
-            expired.forEach { batch.delete(it.reference) }
-            batch.commit().await()
-        }
-
-        require(active.isEmpty()) {
-            "Nhóm đã có mã mời đang hiệu lực"
-        }
-
-        val code = InviteCode.generate()
+        val groupRef = groups.document(groupId)
+        var issuedCode = ""
 
         val fields = mapOf(
             "groupId" to groupId,
@@ -217,16 +214,50 @@ class FirestoreGroupInviteRepository(
 
         db.runTransaction { tx ->
 
+            val groupSnap = tx.get(groupRef)
+            require(groupSnap.exists()) {
+                "Không tìm thấy nhóm"
+            }
+            require(groupSnap.getString("ownerUid") == uid) {
+                "Chỉ chủ nhóm được tạo mã mời"
+            }
+
+            val currentCode = groupSnap.getString("activeInviteCode")
+            if (!currentCode.isNullOrBlank()) {
+                val currentRef = codes.document(currentCode)
+                val currentSnap = tx.get(currentRef)
+                if (currentSnap.exists()) {
+                    val createdAt = currentSnap.getTimestamp("createdAt")?.toDate()?.time
+                    val active = createdAt != null &&
+                        System.currentTimeMillis() - createdAt < INVITE_TTL_MS
+                    require(!active) {
+                        "Nhóm đã có mã mời đang hiệu lực"
+                    }
+                    tx.delete(currentRef)
+                }
+            }
+
+            var code = InviteCode.generate()
+            while (code == currentCode) {
+                code = InviteCode.generate()
+            }
+            issuedCode = code
+
             tx.set(
                 codes.document(code),
                 fields
+            )
+            tx.update(
+                groupRef,
+                "activeInviteCode",
+                code
             )
 
             Unit
 
         }.await()
 
-        return code
+        return issuedCode
     }
 
     // Gửi yêu cầu tham gia nhóm
@@ -272,9 +303,7 @@ class FirestoreGroupInviteRepository(
 
         val ref = codes.document(invite.code)
 
-        val group = db
-            .collection("sharedGroups")
-            .document(invite.groupId)
+        val group = groups.document(invite.groupId)
 
         db.runTransaction { tx ->
 
@@ -287,6 +316,10 @@ class FirestoreGroupInviteRepository(
                 "Mã đã thay đổi. Hãy kiểm tra lại."
             }
 
+            val groupSnap = tx.get(group)
+            val clearsActive =
+                groupSnap.getString("activeInviteCode") == invite.code
+
             if (approve) {
 
                 val uid = requireNotNull(
@@ -295,15 +328,17 @@ class FirestoreGroupInviteRepository(
                     "Chưa có yêu cầu"
                 }
 
-                tx.update(
-                    group,
-                    mapOf<String, Any>(
-                        "memberUids" to
-                                FieldValue.arrayUnion(uid),
-
-                        "lastInviteCode" to invite.code
-                    )
+                val updates = mutableMapOf<String, Any>(
+                    "memberUids" to FieldValue.arrayUnion(uid),
+                    "lastInviteCode" to invite.code
                 )
+                if (clearsActive) {
+                    updates["activeInviteCode"] = FieldValue.delete()
+                }
+
+                tx.update(group, updates)
+            } else if (clearsActive) {
+                tx.update(group, "activeInviteCode", FieldValue.delete())
             }
 
             tx.delete(ref)
