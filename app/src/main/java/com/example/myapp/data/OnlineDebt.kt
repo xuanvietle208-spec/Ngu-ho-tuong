@@ -197,3 +197,9 @@ fun ExpenseBook.canRemove(
 }
 
 fun DebtSummary.fits(t: Transfer): Boolean = t.amount > 0 && (balances[t.from] ?: 0L) <= -t.amount && (balances[t.to] ?: 0L) >= t.amount
+
+// Phần chi mà một người phải chịu, cộng từ các khoản chi còn hiệu lực. Trả null khi sổ chưa khớp.
+fun ExpenseBook.shareOf(
+    group: SharedGroup,
+    member: String
+): Long? = ledger(group)?.shareOf(member)

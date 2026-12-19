@@ -27,14 +27,11 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.navigation.NavViewModel
 import com.example.myapp.ui.navigation.Route
-import com.example.myapp.ui.screens.AddGroupExpenseScreen
-import com.example.myapp.ui.screens.AddGroupScreen
 import com.example.myapp.ui.screens.AddTxnScreen
 import com.example.myapp.ui.screens.BackupScreen
 import com.example.myapp.ui.screens.CategoriesScreen
 import com.example.myapp.ui.screens.ConfirmOcrScreen
 import com.example.myapp.ui.screens.ForgotScreen
-import com.example.myapp.ui.screens.GroupDetailScreen
 import com.example.myapp.ui.screens.IntroScreen
 import com.example.myapp.ui.screens.JoinGroupScreen
 import com.example.myapp.ui.screens.LoginScreen
@@ -109,10 +106,7 @@ fun App(nav: NavViewModel) {
                             Route.Security -> SecurityScreen()
                             Route.Backup -> BackupScreen()
                             Route.JoinGroup -> JoinGroupScreen()
-                            Route.AddGroup -> AddGroupScreen()
                             is Route.OnlineGroupDetail -> OnlineGroupDetailScreen(r.id)
-                            is Route.GroupDetail -> GroupDetailScreen(r.id)
-                            is Route.AddGroupExpense -> AddGroupExpenseScreen(r.id)
                         }
                     }
                     // Màn rộng (tablet, điện thoại nằm ngang): nội dung giữ bề rộng đọc được, căn giữa.

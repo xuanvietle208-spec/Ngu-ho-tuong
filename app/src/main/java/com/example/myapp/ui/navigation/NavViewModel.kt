@@ -29,11 +29,8 @@ sealed interface Route {
     data object Security : Route
     data object Backup : Route
     data object JoinGroup : Route
-    data object AddGroup : Route
 
     data class OnlineGroupDetail(val id: String) : Route
-    data class GroupDetail(val id: String) : Route
-    data class AddGroupExpense(val id: String) : Route
 }
 
 /** Một màn trong ngăn xếp, có kho ViewModel riêng (bị xóa khi đóng màn). */
