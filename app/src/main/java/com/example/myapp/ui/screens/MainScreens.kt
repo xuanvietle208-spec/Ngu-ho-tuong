@@ -1,5 +1,7 @@
 package com.example.myapp.ui.screens
 
+import com.example.myapp.ui.EnterMotion
+import androidx.compose.runtime.key
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -174,12 +176,16 @@ fun MainScreen() {
     val nav = LocalNav.current
     val wide = com.example.myapp.ui.isWideScreen()
     val body: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
-        when (nav.tab) {
-            0 -> OverviewScreen()
-            1 -> ReportScreen()
-            2 -> TransactionsScreen()
-            3 -> GroupsScreen()
-            else -> AccountScreen()
+        key(nav.tab) {
+            EnterMotion(0, 150) {
+                when (nav.tab) {
+                    0 -> OverviewScreen()
+                    1 -> ReportScreen()
+                    2 -> TransactionsScreen()
+                    3 -> GroupsScreen()
+                    else -> AccountScreen()
+                }
+            }
         }
         val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
         when (nav.tab) {

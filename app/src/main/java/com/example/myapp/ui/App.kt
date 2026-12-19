@@ -1,5 +1,7 @@
 package com.example.myapp.ui
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -72,6 +74,8 @@ fun App(nav: NavViewModel) {
     val entry = nav.current
     val top = entry.route
     val wide = isWideScreen()
+    // Độ sâu ngăn xếp của màn trước, để biết đang mở thêm hay quay lại
+    val lastDepth = remember { intArrayOf(nav.stack.size) }
     Box(Modifier.fillMaxSize().background(c.bg)) {
         // Vùng thanh cử chỉ cùng màu với thanh điều hướng của app (surfaceContainer) ở màn chính.
         Box(
@@ -114,7 +118,12 @@ fun App(nav: NavViewModel) {
                     // Màn rộng (tablet, điện thoại nằm ngang): nội dung giữ bề rộng đọc được, căn giữa.
                     // Màn chính tự lo bố cục, các màn đăng nhập đã tự giới hạn bề rộng.
                     val selfLaidOut = top == Route.Main || top == Route.Intro || top == Route.Login || top == Route.Register || top == Route.Forgot
-                    if (selfLaidOut) screen() else CenteredContent(if (top is Route.AddTxn) WIDE_FORM_WIDTH else CONTENT_MAX_WIDTH, screen)
+                    val depth = nav.stack.size
+                    val direction = remember { if (depth >= lastDepth[0]) 1 else -1 }
+                    SideEffect { lastDepth[0] = depth }
+                    EnterMotion(direction, 280) {
+                        if (selfLaidOut) screen() else CenteredContent(if (top is Route.AddTxn) WIDE_FORM_WIDTH else CONTENT_MAX_WIDTH, screen)
+                    }
                 }
             }
         }
