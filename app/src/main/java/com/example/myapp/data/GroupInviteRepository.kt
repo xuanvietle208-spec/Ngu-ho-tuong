@@ -5,6 +5,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import java.security.SecureRandom
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,6 +49,8 @@ interface GroupInviteRepository {
         approve: Boolean
     )
 }
+
+internal const val INVITE_TTL_MS = 600_000L
 
 internal object InviteCode {
     private const val ALPHABET =
@@ -143,12 +146,19 @@ class FirestoreGroupInviteRepository(
                         } else {
 
                             val now = System.currentTimeMillis()
-                            val items = snapshot.documents
+                            val (active, expired) = snapshot.documents
                                 .map(::read)
-                                .filter { now - it.createdAt.toDate().time < 600_000L }
-                                .sortedByDescending {
-                                    it.createdAt
-                                }
+                                .partition { now - it.createdAt.toDate().time < INVITE_TTL_MS }
+
+                            if (expired.isNotEmpty()) {
+                                val batch = db.batch()
+                                expired.forEach { batch.delete(codes.document(it.code)) }
+                                batch.commit()
+                            }
+
+                            val items = active.sortedByDescending {
+                                it.createdAt
+                            }
 
                             InviteInbox(uid, items)
                         }
@@ -173,6 +183,29 @@ class FirestoreGroupInviteRepository(
     ): String {
 
         val uid = session().uid
+        val now = System.currentTimeMillis()
+
+        val existing = codes
+            .whereEqualTo("ownerUid", uid)
+            .get(Source.SERVER)
+            .await()
+            .documents
+            .filter { it.getString("groupId") == groupId }
+
+        val (active, expired) = existing.partition { doc ->
+            val createdAt = doc.getTimestamp("createdAt")?.toDate()?.time
+            createdAt != null && now - createdAt < INVITE_TTL_MS
+        }
+
+        if (expired.isNotEmpty()) {
+            val batch = db.batch()
+            expired.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+        }
+
+        require(active.isEmpty()) {
+            "Nhóm đã có mã mời đang hiệu lực"
+        }
 
         val code = InviteCode.generate()
 
@@ -206,7 +239,6 @@ class FirestoreGroupInviteRepository(
         }
 
         val user = session()
-        val docRef = codes.document(code)
 
         val fields = mapOf<String, Any>(
             "requesterUid" to user.uid,
@@ -218,19 +250,8 @@ class FirestoreGroupInviteRepository(
 
         db.runTransaction { tx ->
 
-            val doc = tx.get(docRef)
-            require(doc.exists()) {
-                "Mã mời không tồn tại hoặc đã bị hủy"
-            }
-
-            val createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
-            if (System.currentTimeMillis() - createdAt >= 600_000L) {
-                tx.delete(docRef)
-                throw IllegalArgumentException("Mã mời đã hết hạn")
-            }
-
             tx.update(
-                docRef,
+                codes.document(code),
                 fields
             )
 
