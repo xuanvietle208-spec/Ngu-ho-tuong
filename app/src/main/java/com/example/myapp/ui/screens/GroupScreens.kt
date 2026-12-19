@@ -78,6 +78,9 @@ import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
 import com.example.myapp.data.GroupInvite
 import com.example.myapp.data.INVITE_TTL_MS
+import com.example.myapp.data.activeJoinRequests
+import com.example.myapp.data.expiresAtMillis
+import com.example.myapp.data.isActiveAt
 import com.example.myapp.data.InviteInbox
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalLocale
@@ -222,6 +225,8 @@ fun GroupsScreen() {
         .collectAsStateWithLifecycle(
             initialValue = InviteInbox()
         )
+    // Đồng hồ chạy đúng lúc yêu cầu kế tiếp hết hạn, để số trên thẻ tự giảm mà không cần tải lại.
+    val now = rememberClockUntilNextExpiry(inbox.invites)
 
     val validGroups = data.groups.filter {
         it.dataError() == null
@@ -254,7 +259,7 @@ fun GroupsScreen() {
                     state.groups.forEach { group ->
                         val owner = group.isOwner(inbox.uid)
                         // Chủ nhóm thấy số người đang xin vào; duyệt trong màn chi tiết
-                        val requests = if (owner) inbox.invites.count { it.groupId == group.id && it.requesterUid != null } else 0
+                        val requests = if (owner) inbox.invites.activeJoinRequests(group.id, now) else 0
                         GroupCard(
                             name = group.name,
                             subtitle = "${group.memberCount} thành viên" + if (owner) " · Bạn là chủ nhóm" else "",
@@ -732,6 +737,21 @@ fun JoinGroupScreen() {
             }
         }
     }
+}
+
+/** Trả về thời gian hiện tại và tự cập nhật đúng lúc mã/yêu cầu sớm nhất hết hạn. */
+@Composable
+private fun rememberClockUntilNextExpiry(invites: List<GroupInvite>): Long {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val nextExpiry = invites.filter { it.isActiveAt(now) }.minOfOrNull { it.expiresAtMillis() }
+    LaunchedEffect(nextExpiry) {
+        now = System.currentTimeMillis()
+        while (nextExpiry != null && now < nextExpiry) {
+            delay(nextExpiry - now)
+            now = System.currentTimeMillis()
+        }
+    }
+    return now
 }
 
 @Composable
