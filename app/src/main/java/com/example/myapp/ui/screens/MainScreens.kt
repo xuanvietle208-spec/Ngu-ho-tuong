@@ -1,5 +1,6 @@
 package com.example.myapp.ui.screens
 
+import androidx.compose.foundation.layout.IntrinsicSize
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -190,7 +191,9 @@ fun MainScreen() {
     @Composable
     fun tabLabel(text: String) {
         val d = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, 1.3f))) {
+        // Màn càng hẹp thì mỗi mục càng ít chỗ: hạ trần phóng chữ để nhãn dài nhất ("Tổng quan") không bị cắt
+        val maxScale = ((LocalConfiguration.current.screenWidthDp - 32) / 5f / 57f).coerceIn(1f, 1.3f)
+        CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, maxScale))) {
             Text(text, style = AppType.labelMedium.copy(fontSize = 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false)
         }
     }
@@ -326,11 +329,11 @@ fun OverviewScreen() {
                 MonthStat("Chi tháng $currentMonth", if (hide) "••••" else monthData.monthExpense.vndSigned(false), if (hide) c.text else c.expense, Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
-            // Ba nút viên thuốc nền trắng; chỉ mũi tên và chữ mang màu: chi đỏ, thu xanh lá, chuyển xanh dương
-            Row(pad.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickPill(Icons.Rounded.NorthEast, "Thêm chi", c.expense, Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
-                QuickPill(Icons.Rounded.SouthWest, "Thêm thu", c.income, Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.INCOME)) }
-                QuickPill(Icons.Rounded.SwapHoriz, "Chuyển", c.primary, Modifier.weight(1f)) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
+            // Ba nút nền trắng; chỉ mũi tên và chữ mang màu: chi đỏ, thu xanh lá, chuyển xanh dương
+            Row(pad.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickPill(Icons.Rounded.NorthEast, "Thêm chi", c.expense, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
+                QuickPill(Icons.Rounded.SouthWest, "Thêm thu", c.income, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.INCOME)) }
+                QuickPill(Icons.Rounded.SwapHoriz, "Chuyển", c.primary, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
             }
             Spacer(Modifier.height(12.dp))
             // Tiện ích: 6 ô, 3 cột trong một thẻ trắng (Báo cáo, Giao dịch đã có ở thanh dưới)
@@ -410,13 +413,15 @@ private fun MonthStat(label: String, value: String, valueColor: Color, modifier:
 @Composable
 private fun QuickPill(icon: ImageVector, label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
     val c = AppTheme.colors
-    Row(
-        modifier.height(48.dp).clip(CircleShape).background(c.card).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    // Icon trên, chữ dưới: chữ được dùng cả bề ngang nên không bị cắt trên màn hẹp hoặc khi phóng to cỡ chữ
+    Column(
+        modifier.heightIn(min = 72.dp).clip(RoundedCornerShape(22.dp)).background(c.card).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = AppType.labelLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = AppType.labelLarge, color = color, textAlign = TextAlign.Center)
     }
 }
 
