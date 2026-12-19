@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
@@ -153,8 +155,11 @@ fun LoginScreen() {
     val nav = LocalNav.current
     val vm = appViewModel { LoginViewModel(auth) }
     val back = if (nav.stack.size > 1) ({ nav.pop() }) else null
+    // Hướng màn hình lấy từ cấu hình máy, không suy từ kích thước: bàn phím hiện làm chiều cao co lại
+    // và trên màn nhỏ (360 × 640) sẽ khiến "rộng hơn cao", bố cục bị đổi giữa chừng và bàn phím tự đóng.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).imePadding()) {
-        if (maxWidth > maxHeight) {
+        if (landscape) {
             // Xoay ngang: hero một nửa bên trái, biểu mẫu cuộn được bên phải để hero không chiếm hết màn hình.
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxHeight()) { LoginHero(onBack = back) }
@@ -209,8 +214,11 @@ fun RegisterScreen() {
         if (nav.stack.getOrNull(nav.stack.lastIndex - 1)?.route == Route.Login) nav.pop() else nav.push(Route.Login)
     }
     val back = if (nav.stack.size > 1) ({ nav.pop() }) else null
+    // Hướng màn hình lấy từ cấu hình máy, không suy từ kích thước: bàn phím hiện làm chiều cao co lại
+    // và trên màn nhỏ (360 × 640) sẽ khiến "rộng hơn cao", bố cục bị đổi giữa chừng và bàn phím tự đóng.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).imePadding()) {
-        if (maxWidth > maxHeight) {
+        if (landscape) {
             // Xoay ngang: phần đầu bên trái, thẻ form cuộn được bên phải.
             Row(Modifier.fillMaxSize()) {
                 RegisterHero(back, Modifier.weight(1f).fillMaxHeight(), bottomSpace = 24.dp, fillHeight = true)
