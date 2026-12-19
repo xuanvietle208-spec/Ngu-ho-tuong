@@ -83,9 +83,11 @@ import androidx.compose.material3.AlertDialog
 import com.example.myapp.ui.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -201,24 +203,32 @@ fun MainScreen() {
                 else Brush.verticalGradient(listOf(c.bg, c.bg))
             )
         ) {
-            NavigationRail(containerColor = c.card, contentColor = c.textMuted) {
-                Spacer(Modifier.weight(1f))
-                tabs.indices.forEach { i ->
-                    val t = tabs[i]
-                    val on = nav.tab == i
-                    NavigationRailItem(
-                        selected = on,
-                        onClick = { nav.tab = i },
-                        icon = { BrandIcon(t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted) },
-                        label = { tabLabel(t.label) },
-                        alwaysShowLabel = true,
-                        colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = c.primary, selectedTextColor = c.primary, indicatorColor = Color.Transparent,
-                            unselectedIconColor = c.textMuted, unselectedTextColor = c.textMuted,
-                        ),
-                    )
+            // Màn thấp (điện thoại nằm ngang): bỏ nhãn dưới icon cho vừa 5 tab; nhãn vẫn đọc được qua trợ năng.
+            // Cột cuộn được để dù màn rất thấp vẫn chạm tới đủ tab.
+            val shortScreen = LocalConfiguration.current.screenHeightDp < 480
+            Box(Modifier.width(80.dp).fillMaxHeight().background(c.card), contentAlignment = Alignment.Center) {
+                Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    tabs.indices.forEach { i ->
+                        val t = tabs[i]
+                        val on = nav.tab == i
+                        NavigationRailItem(
+                            selected = on,
+                            onClick = { nav.tab = i },
+                            icon = {
+                                BrandIcon(
+                                    t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted,
+                                    Modifier.semantics { contentDescription = t.label },
+                                )
+                            },
+                            label = if (shortScreen) null else ({ tabLabel(t.label) }),
+                            alwaysShowLabel = !shortScreen,
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = c.primary, selectedTextColor = c.primary, indicatorColor = Color.Transparent,
+                                unselectedIconColor = c.textMuted, unselectedTextColor = c.textMuted,
+                            ),
+                        )
+                    }
                 }
-                Spacer(Modifier.weight(1f))
             }
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.widthIn(max = com.example.myapp.ui.CONTENT_MAX_WIDTH).fillMaxSize()) { body() }
