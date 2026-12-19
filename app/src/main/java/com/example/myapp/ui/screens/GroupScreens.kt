@@ -918,6 +918,7 @@ fun OnlineGroupDetailScreen(id: String) {
                             "lịch sử trả nợ và mã mời. Không khôi phục được.",
                     error = expenseVm.message.takeIf { it.isNotBlank() && !expenseVm.busy },
                     busy = expenseVm.busy,
+                    canRename = !ready.group.deleting,
                     onDismiss = expenseVm::clearMessage,
                     onRename = { name ->
                         expenseVm.renameGroup(ready.group, ready.viewerUid, name)
@@ -1439,24 +1440,28 @@ private fun GroupManageActions(
     busy: Boolean,
     onDismiss: () -> Unit,
     onRename: (String) -> Boolean,
-    onDelete: () -> Boolean
+    onDelete: () -> Boolean,
+    canRename: Boolean = true
 ) {
     val c = AppTheme.colors
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable(name) { mutableStateOf(name) }
 
-    AppIconButton(Icons.Rounded.Edit, "Đổi tên nhóm", {
-        onDismiss()
-        draft = name
-        renaming = true
-    }, tint = c.primary)
+    // Nhóm đang xóa dở chỉ còn việc xóa nốt
+    if (canRename) {
+        AppIconButton(Icons.Rounded.Edit, "Đổi tên nhóm", {
+            onDismiss()
+            draft = name
+            renaming = true
+        }, tint = c.primary)
+    }
     AppIconButton(Icons.Rounded.Delete, "Xóa nhóm", {
         onDismiss()
         deleting = true
     }, tint = c.expense)
 
-    if (renaming) {
+    if (renaming && canRename) {
         AlertDialog(
             onDismissRequest = { if (!busy) renaming = false },
             title = { Text("Đổi tên nhóm") },
