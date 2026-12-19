@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -55,6 +57,10 @@ fun App(nav: NavViewModel) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars)
                 .background(if (top == Route.Main) c.container else c.bg),
         )
+        // Màn Tổng quan có phần đầu nền xanh nhạt: tô thanh trạng thái cùng màu cho liền khối.
+        if (top == Route.Main && nav.tab == 0) {
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.primaryDeep))
+        }
         Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             // ViewModel của mỗi màn gắn với mục tương ứng trong ngăn xếp.
             key(entry) {
