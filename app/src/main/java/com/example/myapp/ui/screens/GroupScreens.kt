@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import kotlin.math.abs
-import com.example.myapp.data.shareOf
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -105,6 +104,7 @@ import com.example.myapp.ui.viewmodel.OnlineExpenseViewModel
 import com.example.myapp.data.SharedGroup
 import com.example.myapp.data.Transfer
 import com.example.myapp.data.summary
+import com.example.myapp.data.shareOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import com.example.myapp.data.DebtSummary
@@ -522,10 +522,14 @@ private fun OnlineGroupContent(
     val rows = if (bookReady) book.rows.filterNot { it.voided } else emptyList()
 
     var debt by remember(group, book) { mutableStateOf<DebtSummary?>(null) }
+    var myShare by remember(group, book) { mutableStateOf<Long?>(null) }
     var failed by remember(group, book) { mutableStateOf(false) }
     LaunchedEffect(group, book) {
         if (bookReady) {
-            debt = withContext(Dispatchers.Default) { book.summary(group) }
+            // Công nợ và phần của bạn cùng tính ở luồng nền để không làm giật màn hình
+            val (summary, share) = withContext(Dispatchers.Default) { book.summary(group) to book.shareOf(group, uid) }
+            debt = summary
+            myShare = share
             failed = debt == null
         }
     }
@@ -536,8 +540,16 @@ private fun OnlineGroupContent(
     val allInvites = inbox?.takeIf { it.uid == uid }?.invites.orEmpty()
     val now = rememberClockUntilNextExpiry(allInvites)
     val invites = allInvites.filter { it.groupId == group.id && it.isActiveAt(now) }
+    // Chỉ tin danh sách mã khi đã tải xong, không lỗi và đúng tài khoản đang xem
+    val invitesReady = inbox != null && inbox.uid == uid && inbox.error == null
 
-    var detailRow by remember { mutableStateOf<OnlineExpense?>(null) }
+    // Chỉ giữ mã khoản chi để hộp chi tiết luôn đọc dữ liệu mới nhất
+    var detailId by remember { mutableStateOf<String?>(null) }
+    val detailRow = rows.firstOrNull { it.id == detailId }
+    // Khoản chi bị hủy (kể cả từ máy khác) thì đóng hộp
+    LaunchedEffect(bookReady, detailId, detailRow == null) {
+        if (bookReady && detailRow == null) detailId = null
+    }
 
     LazyColumn(
         modifier = modifier.padding(horizontal = 16.dp),
@@ -566,16 +578,15 @@ private fun OnlineGroupContent(
                 Spacer(Modifier.height(16.dp))
                 // Hai ô luôn cao bằng nhau, kể cả khi một nhãn phải xuống dòng
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val share = if (bookReady) book.shareOf(group, uid) else null
-                    HeroStat(Icons.Rounded.Groups, "Phần của bạn", share?.vnd() ?: "…", Modifier.weight(1f).fillMaxHeight())
+                    HeroStat(Icons.Rounded.Groups, "Phần của bạn", myShare?.vnd() ?: "…", Modifier.weight(1f).fillMaxHeight())
                     if (inviteVm != null) {
                         val invite = invites.firstOrNull()
                         val create = Modifier.clip(RoundedCornerShape(16.dp))
-                            .clickable(enabled = invite == null && !inviteVm.busy, role = Role.Button) { inviteVm.issue(group.id) }
+                            .clickable(enabled = invitesReady && invite == null && !inviteVm.busy, role = Role.Button) { inviteVm.issue(group.id) }
                         HeroStat(
                             Icons.Rounded.QrCodeScanner,
                             "Mã mời",
-                            invite?.code ?: "Tạo mã",
+                            invite?.code ?: if (invitesReady) "Tạo mã" else "…",
                             Modifier.weight(1f).fillMaxHeight().then(create)
                         )
                     } else {
@@ -625,7 +636,7 @@ private fun OnlineGroupContent(
                         ListRow(
                             Icons.Rounded.Receipt, row.title,
                             "${book.label(row.paidBy)} trả · chia ${row.participants.size} người",
-                            Tone.Info, onClick = { detailRow = row }
+                            Tone.Info, onClick = { detailId = row.id }
                         ) {
                             Text(row.amount.vnd(), style = AppType.bodyBold, color = c.text)
                         }
@@ -646,7 +657,7 @@ private fun OnlineGroupContent(
         }
     }
 
-    detailRow?.let { row -> ExpenseDetailDialog(group, book, row, vm) { detailRow = null } }
+    detailRow?.let { row -> ExpenseDetailDialog(group, book, row, vm) { detailId = null } }
 }
 
 private fun clockText(millis: Long): String =
