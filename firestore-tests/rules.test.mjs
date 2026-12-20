@@ -17,10 +17,13 @@ async function t(name, fn) {
   try { await fn(); pass++; console.log('  ok   ' + name); }
   catch (e) { failed++; console.log('  FAIL ' + name + ' -> ' + String(e.message).split('\n')[0]); }
 }
-const counts = { wallets: 1, txns: 1, budgets: 0, goals: 0, categories: 0 };
+const counts = { wallets: 1, txns: 800, budgets: 0, goals: 0, categories: 0 };
 const meta = (extra = {}) => ({ schema: 1, status: 'uploading', createdAt: serverTimestamp(), counts, ...extra });
-const item = (extra = {}) => ({ pos: 0, id: 'x', ...extra });
+const item = (extra = {}) => ({ pos: 0, id: 'x', name: 'Cash', balance: -10, iconKey: 'cash', ...extra });
 
+const txn = (pos, extra = {}) => ({
+  pos, id: pos + 1, title: 'Lunch', categoryId: 'food', walletId: 'x', type: 'EXPENSE', amount: 50, day: 20260110, ...extra
+});
 await env.clearFirestore();
 const alice = env.authenticatedContext('alice').firestore();
 const bob = env.authenticatedContext('bob').firestore();
@@ -48,15 +51,31 @@ await t('bob không ghi item vào bản của alice', () => assertFails(setDoc(I
 await t('không ghi đè item đã có (update)', () => assertFails(setDoc(I(alice, 'wallets', '0'), item({ id: 'y' }))));
 await t('lô 400 item cùng lúc (giới hạn get() của rules)', async () => {
   const batch = writeBatch(alice);
-  for (let i = 0; i < 400; i++) batch.set(I(alice, 'txns', String(i)), item({ pos: i }));
+  for (let i = 0; i < 400; i++) batch.set(I(alice, 'txns', String(i)), txn(i));
   await assertSucceeds(batch.commit());
 });
 await t('hai lô liên tiếp', async () => {
   const batch = writeBatch(alice);
-  for (let i = 400; i < 800; i++) batch.set(I(alice, 'txns', String(i)), item({ pos: i }));
+  for (let i = 400; i < 800; i++) batch.set(I(alice, 'txns', String(i)), txn(i));
   await assertSucceeds(batch.commit());
 });
 
+await t('từ chối số lượng âm', () => assertFails(setDoc(B(alice,'bad'), meta({counts: {...counts, goals: -1}}))));
+await t('từ chối khoản chi âm', () => assertFails(setDoc(I(alice,'txns','801'), txn(801, {amount: -1}))));
+await t('từ chối hạn mức âm', () => assertFails(setDoc(I(alice,'budgets','0'), {pos:0, categoryId:'food', limit:-10})));
+await t('từ chối tiết kiệm âm', () => assertFails(setDoc(I(alice,'goals','0'), {pos:0, name:'A', saved:-1, target:10})));
+const head = db => doc(db,'users/alice/backupState/current');
+await t('thiết bị khác tài khoản không đọc con trỏ', () => assertFails(getDoc(head(bob))));
+await t('không trỏ tới bản chưa hoàn thành', () => assertFails(setDoc(head(alice), {backupId:'01234567890123456789'})));
+await t('hoàn thành và cập nhật con trỏ nguyên tử', async () => {
+  const backupId = '01234567890123456789';
+  const ref = B(alice, backupId);
+  await setDoc(ref, meta());
+  const batch = writeBatch(alice);
+  batch.set(head(alice), {backupId});
+  batch.update(ref, {status:'complete'});
+  await assertSucceeds(batch.commit());
+});
 console.log('Cha không tồn tại');
 await t('ghi item khi chưa có meta cha', () => assertFails(setDoc(I(alice, 'wallets', '0', 'khong-co'), item())));
 

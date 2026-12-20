@@ -1,4 +1,6 @@
 rules_version = '2';
+// sharedGroups chứa thành viên và phiên bản sổ, dữ liệu con là names, expenses, payments.
+// users/{uid}/backups chứa metadata và các dòng có pos. backupState/current đánh dấu bản hoàn tất.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -453,33 +455,42 @@ service cloud.firestore {
 
     // users/{uid}/backups/{backupId}: phần mô tả của một bản sao lưu.
     // Tạo với status 'uploading', chỉ được đổi sang 'complete' sau khi ghi xong dữ liệu.
+    match /users/{uid}/backupState/current {
+      function validHead(d) {
+        return d.keys().hasOnly(['backupId']) && d.backupId is string
+            && d.backupId.matches('[A-Za-z0-9]{20}')
+            && getAfter(/databases/$(database)/documents/users/$(uid)/backups/$(d.backupId)).data.status == 'complete';
+      }
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && validHead(request.resource.data);
+    }
+
     match /users/{uid}/backups/{backupId} {
+      function count(n) {
+        return n is int && n >= 0 && n <= 2147483647;
+      }
+
+      function validBackup(d) {
+        let c = d.counts;
+        return d.keys().hasOnly(['schema', 'status', 'createdAt', 'counts'])
+            && d.schema is int && d.schema in [1, 2]
+            && d.createdAt is timestamp && c is map
+            && c.keys().hasOnly(['wallets', 'txns', 'budgets', 'goals', 'categories'])
+            && count(c.wallets) && c.wallets > 0 && count(c.txns)
+            && count(c.budgets) && count(c.goals) && count(c.categories);
+      }
+
       function owner() {
         return signedIn() && request.auth.uid == uid;
       }
 
       allow read, delete: if owner();
 
-      allow create: if owner()
-          && request.resource.data.keys().hasOnly([
-                'schema',
-                'status',
-                'createdAt',
-                'counts'
-          ])
-          && request.resource.data.schema is int
+      allow create: if owner() && validBackup(request.resource.data)
           && request.resource.data.status == 'uploading'
-          && request.resource.data.createdAt == request.time
-          && request.resource.data.counts is map
-          && request.resource.data.counts.keys().hasOnly([
-                'wallets',
-                'txns',
-                'budgets',
-                'goals',
-                'categories'
-          ]);
+          && request.resource.data.createdAt == request.time;
 
-      allow update: if owner()
+      allow update: if owner() && validBackup(request.resource.data)
           && resource.data.status == 'uploading'
           && request.resource.data.status == 'complete'
           && request.resource.data.diff(resource.data)
@@ -498,17 +509,38 @@ service cloud.firestore {
 
         allow read, delete: if owner();
 
-        allow create: if owner()
-            && parentUploading()
-            && collectionName in [
-                  'wallets',
-                  'txns',
-                  'budgets',
-                  'goals',
-                  'categories'
-            ]
-            && request.resource.data.pos is int
-            && request.resource.data.size() <= 12;
+        function text(s) {
+          return s is string && s.size() > 0 && s.size() <= 4096;
+        }
+
+        function validTxn(d) {
+          return d.keys().hasOnly(['pos','id','title','categoryId','walletId','toWalletId','amount','type','day','nextRepeatDay'])
+              && d.id is int && d.id > 0 && text(d.walletId) && text(d.categoryId)
+              && d.title is string && d.title.size() <= 16384
+              && d.amount is int && d.amount > 0 && d.day is int
+              && d.type in ['EXPENSE','INCOME','TRANSFER']
+              && (d.type == 'TRANSFER'
+                  ? text(d.toWalletId) && d.toWalletId != d.walletId
+                  : !('toWalletId' in d))
+              && (!('nextRepeatDay' in d) || (d.nextRepeatDay is int && d.nextRepeatDay > d.day));
+        }
+
+        function validRow(d) {
+          return count(d.pos) && itemId == string(d.pos) && (
+              (collectionName == 'wallets' && d.keys().hasOnly(['pos','id','name','balance','iconKey'])
+                  && text(d.id) && text(d.name) && text(d.iconKey) && d.balance is int)
+              || (collectionName == 'txns' && validTxn(d))
+              || (collectionName == 'budgets' && d.keys().hasOnly(['pos','categoryId','limit'])
+                  && text(d.categoryId) && d.limit is int && d.limit > 0)
+              || (collectionName == 'goals' && d.keys().hasOnly(['pos','name','target','saved'])
+                  && text(d.name) && d.target is int && d.target > 0
+                  && d.saved is int && d.saved >= 0 && d.saved <= d.target)
+              || (collectionName == 'categories' && d.keys().hasOnly(['pos','id','name','type','iconKey','colorHex','sort'])
+                  && text(d.id) && text(d.name) && text(d.iconKey) && d.colorHex is int && d.sort is int
+                  && d.type in ['EXPENSE','INCOME','TRANSFER']));
+        }
+
+        allow create: if owner() && parentUploading() && validRow(request.resource.data);
       }
     }
 

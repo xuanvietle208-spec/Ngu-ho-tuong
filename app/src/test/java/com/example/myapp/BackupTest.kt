@@ -66,8 +66,12 @@ class BackupCodecTest {
         assertEquals(sample, BackupCodec.decode(BackupCodec.encode(sample)))
     }
 
-    @Test fun emptyDataRoundTrips() {
-        assertEquals(FinanceData(), BackupCodec.decode(BackupCodec.encode(FinanceData())))
+    @Test(expected = IllegalArgumentException::class)
+    fun emptyBackupNeverReplacesWallets() { BackupCodec.decode(BackupPayload()) }
+
+    @Test fun negativeWalletBalanceStillRoundTrips() {
+        val d = sample.copy(wallets = sample.wallets.map { it.copy(balance = -50) })
+        assertEquals(d, BackupCodec.decode(BackupCodec.encode(d)))
     }
 
     @Test fun sharedGroupsAreNotBackedUp() {
@@ -194,6 +198,18 @@ class BackupValidationTest {
         BackupPayload(wallets, f(txns), budgets, goals, categories)
 
     private fun BackupItem.with(vararg changes: Pair<String, Any?>) = BackupItem(fields + changes)
+
+    @Test fun invalidAmountsLimitsAndGoalsAreRejected() {
+        for (amount in listOf(-50L, 0L, 1.5)) {
+            rejects(base.withTxns { listOf(it.first().with("amount" to amount)) }, if (amount is Double) "amount" else "số tiền")
+        }
+        rejects(BackupPayload(base.wallets, budgets = listOf(base.budgets.first().with("limit" to -10))), "ngân sách")
+        for (saved in listOf(-30, 20_000_001)) {
+            rejects(BackupPayload(base.wallets, goals = listOf(base.goals.first().with("saved" to saved))), "mục tiêu")
+        }
+        rejects(base.withTxns { it + it.first() }, "pos")
+        rejects(base.withTxns { listOf(it.first().with("categoryId" to "food")) }, "danh mục")
+    }
 
     @Test fun validBackupStillPasses() {
         assertEquals(sample, BackupCodec.decode(base))
@@ -327,12 +343,15 @@ private fun BackupViewModel.backupConfirmed() {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BackupViewModelTest {
+    private fun model(finance: FinanceRepository, backup: BackupRepository) =
+        BackupViewModel(finance, backup, Dispatchers.Main.immediate)
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 
     @Test fun opensWithLatestBackupInfo() {
         val backup = BackupFakeRepo().apply { info = BackupInfo("b0", 5, BackupCounts(1, 2, 3, 4, 5)) }
-        val vm = BackupViewModel(BackupFakeFinance(), backup)
+        val vm = model(BackupFakeFinance(), backup)
         assertEquals("b0", vm.info?.id)
         assertTrue(vm.checked)
         assertNull(vm.task)
@@ -343,7 +362,7 @@ class BackupViewModelTest {
             txns = sample.txns + Txn(200, "x", "transfer", "cash", "cash", 1, TxType.TRANSFER, 20261216),
         )
         val backup = BackupFakeRepo() // chưa có bản sao lưu nào
-        val vm = BackupViewModel(BackupFakeFinance(corrupt), backup)
+        val vm = model(BackupFakeFinance(corrupt), backup)
 
         vm.askBackup()
 
@@ -359,7 +378,7 @@ class BackupViewModelTest {
             txns = sample.txns + Txn(200, "x", "transfer", "cash", null, 1, TxType.TRANSFER, 20261216),
         )
         val backup = BackupFakeRepo().apply { info = BackupInfo("tot", 5, sample.backupCounts()) }
-        val vm = BackupViewModel(BackupFakeFinance(corrupt), backup)
+        val vm = model(BackupFakeFinance(corrupt), backup)
         vm.askBackup()
         assertTrue(vm.error!!.contains("thiếu ví đích"))
         assertFalse(vm.confirmingOverwrite) // không đến cả bước hỏi ghi đè
@@ -368,7 +387,7 @@ class BackupViewModelTest {
     }
 
     @Test fun noBackupYetIsNotAnError() {
-        val vm = BackupViewModel(BackupFakeFinance(), BackupFakeRepo())
+        val vm = model(BackupFakeFinance(), BackupFakeRepo())
         assertNull(vm.info)
         assertTrue(vm.checked)
         assertNull(vm.error)
@@ -377,7 +396,7 @@ class BackupViewModelTest {
     @Test fun backupNowSendsCurrentData() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(finance, backup)
+        val vm = model(finance, backup)
         vm.backupConfirmed()
         assertEquals(sample, backup.stored)
         assertNotNull(vm.info)
@@ -388,7 +407,7 @@ class BackupViewModelTest {
 
     @Test fun backupFailureShowsMessageAndKeepsOldInfo() {
         val backup = BackupFakeRepo().apply { info = BackupInfo("old", 5, BackupCounts()) }
-        val vm = BackupViewModel(BackupFakeFinance(), backup)
+        val vm = model(BackupFakeFinance(), backup)
         backup.failWith = "Không kết nối được máy chủ."
         vm.backupConfirmed()
         assertEquals("Không kết nối được máy chủ.", vm.error)
@@ -400,7 +419,7 @@ class BackupViewModelTest {
     @Test fun restoreNeedsConfirmationAndABackup() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(finance, backup)
+        val vm = model(finance, backup)
         vm.askRestore() // chưa có bản sao lưu
         assertFalse(vm.confirmingRestore)
 
@@ -418,7 +437,7 @@ class BackupViewModelTest {
     @Test fun confirmedRestoreReplacesLocalDataButKeepsGroups() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(finance, backup)
+        val vm = model(finance, backup)
         vm.backupConfirmed()
 
         val group = Group("g1", "Nhóm", listOf(Member("m1", "An")))
@@ -434,7 +453,7 @@ class BackupViewModelTest {
     @Test fun restoresExactlyTheBackupTheUserConfirmed() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(finance, backup)
+        val vm = model(finance, backup)
         vm.backupConfirmed() // b1 = sample
         vm.askRestore()
         assertEquals("b1", vm.restoreTarget?.id)
@@ -455,7 +474,7 @@ class BackupViewModelTest {
     @Test fun restoreUsesTheConfirmedIdWhenItStillExists() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(finance, backup)
+        val vm = model(finance, backup)
         vm.backupConfirmed()
         finance.update { it.copy(txns = emptyList()) }
         vm.askRestore()
@@ -474,7 +493,7 @@ class BackupViewModelTest {
 
     @Test fun firstBackupNeedsNoConfirmation() {
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(BackupFakeFinance(), backup)
+        val vm = model(BackupFakeFinance(), backup)
         vm.askBackup()
         assertFalse(vm.confirmingOverwrite)
         assertEquals(1, backup.backups)
@@ -483,7 +502,7 @@ class BackupViewModelTest {
 
     @Test fun existingBackupIsNotOverwrittenUntilConfirmed() {
         val backup = BackupFakeRepo().apply { info = BackupInfo("b0", 5, sample.backupCounts()) }
-        val vm = BackupViewModel(BackupFakeFinance(), backup)
+        val vm = model(BackupFakeFinance(), backup)
 
         vm.askBackup()
         assertTrue(vm.confirmingOverwrite)
@@ -502,7 +521,7 @@ class BackupViewModelTest {
     @Test fun freshInstallIsFlaggedAsLosingData() {
         // Cài lại app: máy chỉ có dữ liệu mặc định, cloud có bản sao lưu đầy đủ.
         val backup = BackupFakeRepo().apply { info = BackupInfo("b0", 5, sample.backupCounts()) }
-        val vm = BackupViewModel(BackupFakeFinance(freshInstall), backup)
+        val vm = model(BackupFakeFinance(freshInstall), backup)
         vm.askBackup()
         assertTrue(vm.confirmingOverwrite)
         assertTrue(vm.overwriteLosesData)
@@ -511,7 +530,7 @@ class BackupViewModelTest {
 
     @Test fun normalBackupIsNotFlaggedAsLosingData() {
         val backup = BackupFakeRepo().apply { info = BackupInfo("b0", 5, freshInstall.backupCounts()) }
-        val vm = BackupViewModel(BackupFakeFinance(sample), backup)
+        val vm = model(BackupFakeFinance(sample), backup)
         vm.askBackup()
         assertTrue(vm.confirmingOverwrite)
         assertFalse(vm.overwriteLosesData)
@@ -522,7 +541,7 @@ class BackupViewModelTest {
             info = BackupInfo("b0", 5, sample.backupCounts())
             failFirstLatest = true // mở màn lúc mất mạng
         }
-        val vm = BackupViewModel(BackupFakeFinance(freshInstall), backup)
+        val vm = model(BackupFakeFinance(freshInstall), backup)
         assertFalse(vm.checked)
 
         vm.askBackup() // kiểm tra lại, thấy có bản sao lưu, nên phải hỏi chứ không ghi đè luôn
@@ -533,7 +552,7 @@ class BackupViewModelTest {
 
     @Test fun backupIsRefusedWhenCloudStillCannotBeChecked() {
         val backup = BackupFakeRepo().apply { failWith = "Không kết nối được máy chủ." }
-        val vm = BackupViewModel(BackupFakeFinance(), backup)
+        val vm = model(BackupFakeFinance(), backup)
         vm.askBackup()
         assertEquals("Không kết nối được máy chủ.", vm.error)
         assertFalse(vm.confirmingOverwrite)
@@ -542,7 +561,7 @@ class BackupViewModelTest {
 
     @Test fun backupIsRejectedIfAnotherDeviceBackedUpMeanwhile() {
         val backup = BackupFakeRepo().apply { info = BackupInfo("b0", 5, sample.backupCounts()) }
-        val vm = BackupViewModel(BackupFakeFinance(freshInstall), backup)
+        val vm = model(BackupFakeFinance(freshInstall), backup)
         vm.askBackup()
         backup.info = BackupInfo("b-khac", 9, sample.backupCounts()) // thiết bị khác vừa sao lưu
 
@@ -556,7 +575,7 @@ class BackupViewModelTest {
     @Test fun successIsReportedOnlyAfterRoomHasSaved() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(finance, backup)
+        val vm = model(finance, backup)
         vm.backupConfirmed()
         finance.update { it.copy(txns = emptyList()) }
 
@@ -578,7 +597,7 @@ class BackupViewModelTest {
     @Test fun roomSaveFailureIsNotReportedAsSuccess() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(finance, backup)
+        val vm = model(finance, backup)
         vm.backupConfirmed()
         finance.update { it.copy(txns = emptyList()) }
         finance.saveFails = true
@@ -594,7 +613,7 @@ class BackupViewModelTest {
 
     @Test fun confirmWithoutAskingDoesNothing() {
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(BackupFakeFinance(), backup)
+        val vm = model(BackupFakeFinance(), backup)
         vm.confirmRestore()
         assertEquals(0, backup.restores)
     }
@@ -602,7 +621,7 @@ class BackupViewModelTest {
     @Test fun failedRestoreLeavesLocalDataUntouched() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()
-        val vm = BackupViewModel(finance, backup)
+        val vm = model(finance, backup)
         vm.backupConfirmed()
         finance.update { it.copy(txns = emptyList()) }
         backup.failWith = "Bản sao lưu không đầy đủ (txns: 1/3)."
@@ -616,7 +635,7 @@ class BackupViewModelTest {
 
     @Test fun onlyOneTaskAtATime() {
         val backup = BackupFakeRepo().apply { gate = CompletableDeferred() }
-        val vm = BackupViewModel(BackupFakeFinance(), backup)
+        val vm = model(BackupFakeFinance(), backup)
         vm.backupConfirmed()
         assertEquals(BackupTask.Backup, vm.task)
 
