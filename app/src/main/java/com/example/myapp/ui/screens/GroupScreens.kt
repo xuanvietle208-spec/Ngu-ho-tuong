@@ -105,12 +105,11 @@ import com.example.myapp.ui.viewmodel.OnlineExpenseViewModel
 import com.example.myapp.data.SharedGroup
 import com.example.myapp.data.Transfer
 import com.example.myapp.data.summary
-import com.example.myapp.data.shareOf
+import com.example.myapp.data.isSettled
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import com.example.myapp.data.DebtSummary
 import com.example.myapp.data.canLeave
-import com.example.myapp.data.canRemove
 import com.example.myapp.data.fits
 import com.example.myapp.data.allows
 import androidx.compose.material.icons.rounded.GroupAdd
@@ -520,17 +519,15 @@ private fun OnlineGroupContent(
     val bookReady = book.error == null && book.uid == uid
 
     // Khoản chi đã hủy vẫn được giữ trên máy chủ để đối soát, nhưng không hiện nữa.
-    val rows = if (bookReady) book.rows.filterNot { it.voided } else emptyList()
+    val rows = remember(bookReady, book.rows) { if (bookReady) book.rows.filterNot { it.voided } else emptyList() }
 
     var debt by remember(group, book) { mutableStateOf<DebtSummary?>(null) }
-    var myShare by remember(group, book) { mutableStateOf<Long?>(null) }
+    val myShare = debt?.shares?.get(uid) ?: if (debt != null) 0L else null
     var failed by remember(group, book) { mutableStateOf(false) }
     LaunchedEffect(group, book) {
         if (bookReady) {
             // Công nợ và phần của bạn cùng tính ở luồng nền để không làm giật màn hình
-            val (summary, share) = withContext(Dispatchers.Default) { book.summary(group) to book.shareOf(group, uid) }
-            debt = summary
-            myShare = share
+            debt = withContext(Dispatchers.Default) { book.summary(group) }
             failed = debt == null
         }
     }
@@ -745,7 +742,7 @@ private fun MemberBalances(
                             var menu by remember { mutableStateOf(false) }
                             AppIconButton(Icons.Rounded.MoreVert, "Tùy chọn cho ${name(id)}", { menu = true })
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                val removable = book.canRemove(group, id)
+                                val removable = book.isSettled(id, summary.balances)
                                 DropdownMenuItem(
                                     text = {
                                         Column {
@@ -1037,10 +1034,11 @@ private fun DebtPanel(
     fun line(t: Transfer) = "${book.label(t.from)} → " + "${book.label(t.to)} · " + t.amount.vnd()
     fun sentence(t: Transfer) = "${book.label(t.from)} trả ${book.label(t.to)} ${t.amount.vnd()}"
 
-    val pending = book.payments.filter { it.status in listOf("pending", "undo") }
-    val waiting = pending.flatMap { listOf(it.transfer.from, it.transfer.to) }.toSet()
+    val (pending, done) = remember(book.payments) {
+        book.payments.partition { it.status == "pending" || it.status == "undo" }
+    }
+    val waiting = remember(pending) { pending.flatMap { listOf(it.transfer.from, it.transfer.to) }.toSet() }
     val missing = result.balances.any { (id, v) -> v != 0L && !group.isMember(id) }
-    val done = book.payments.filter { it.status !in listOf("pending", "undo") }
 
     AppCard(radius = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

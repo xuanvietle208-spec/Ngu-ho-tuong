@@ -2,6 +2,10 @@ package com.example.myapp.data
 
 import com.google.firebase.firestore.*
 import com.google.firebase.firestore.Query.Direction.DESCENDING
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
@@ -140,34 +144,16 @@ class OnlineExpenseRepository(
             ?.takeIf { it.isNotEmpty() }
     )
 
-    private fun buildBook(
-        uid: String,
-        profiles: List<DocumentSnapshot>,
-        docs: List<DocumentSnapshot>,
-        receipts: List<DocumentSnapshot>
-    ) = ExpenseBook(
-        uid,
-        profiles.associate {
-            it.id to requireNotNull(
-                it.getString("name")
-            )
-        },
-        docs.map(::readExpense),
-        payments = receipts.map(::readPayment)
-    )
-
-    // Đọc sổ mới nhất thẳng từ máy chủ, không dùng bộ nhớ đệm; dùng ngay trước khi mời ai đó ra
-    private suspend fun loadBookFromServer(
-        id: String,
-        uid: String
-    ): ExpenseBook {
+    // Không tải tên hiển thị để tính nợ. Đọc cả hai tập song song sau khi chốt ledgerRev.
+    private suspend fun loadBookFromServer(id: String, uid: String): ExpenseBook = coroutineScope {
         val ref = groupRef(id)
-
-        val profiles = ref.collection("names").get(Source.SERVER).await().documents
-        val docs = ref.collection("expenses").orderBy("createdAt", DESCENDING).get(Source.SERVER).await().documents
-        val receipts = ref.collection("payments").orderBy("createdAt", DESCENDING).get(Source.SERVER).await().documents
-
-        return buildBook(uid, profiles, docs, receipts)
+        val rows = async {
+            ref.collection("expenses").get(Source.SERVER).await().documents.map(::readExpense)
+        }
+        val payments = async {
+            ref.collection("payments").get(Source.SERVER).await().documents.map(::readPayment)
+        }
+        ExpenseBook(uid = uid, rows = rows.await(), payments = payments.await())
     }
 
     // Mọi lần ghi khoản chi hoặc thanh toán đều tăng bộ đếm sổ của nhóm trong cùng giao dịch
@@ -180,31 +166,19 @@ class OnlineExpenseRepository(
         uid: String
     ): Flow<ExpenseBook> {
         val ref = groupRef(id)
-        return combine(
-            ref.collection("names")
-                .confirmed(),
-
-            ref.collection("expenses")
-                .orderBy("createdAt", DESCENDING)
-                .confirmed(),
-
-            ref.collection("payments")
-                .orderBy("createdAt", DESCENDING)
-                .confirmed()
-
-        ) { profiles, docs, receipts ->
-            if (
-                profiles == null ||
-                docs == null ||
-                receipts == null
-            ) {
-                return@combine ExpenseBook(
-                    error = "Đang chờ máy chủ xác nhận dữ liệu."
-                )
-            }
-
-            buildBook(uid, profiles, docs, receipts)
-        }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        // Tách ánh xạ theo listener để đổi tên không giải mã lại toàn bộ khoản chi và thanh toán.
+        val names = ref.collection("names").confirmed().map { docs ->
+            docs?.associate { it.id to requireNotNull(it.getString("name")) }
+        }.distinctUntilChanged()
+        val expenses = ref.collection("expenses").orderBy("createdAt", DESCENDING)
+            .confirmed().map { it?.map(::readExpense) }.distinctUntilChanged()
+        val payments = ref.collection("payments").orderBy("createdAt", DESCENDING)
+            .confirmed().map { it?.map(::readPayment) }.distinctUntilChanged()
+        return combine(names, expenses, payments) { profiles, rows, receipts ->
+            if (profiles == null || rows == null || receipts == null) {
+                ExpenseBook(error = "Đang chờ máy chủ xác nhận dữ liệu.")
+            } else ExpenseBook(uid, profiles, rows, payments = receipts)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }
 
     suspend fun rename(
@@ -392,60 +366,34 @@ class OnlineExpenseRepository(
         }.await()
     }
 
-    // Chủ nhóm mời một thành viên ra. Người đó vẫn nằm trong sổ (ledgerUids)
-    // để lịch sử khoản chi và công nợ cũ còn đọc được, giống khi tự rời nhóm.
-    //
-    // Công nợ được kiểm tra lại trên dữ liệu mới nhất từ máy chủ, rồi giao dịch chỉ ghi khi
-    // nhóm (kể cả bộ đếm sổ ledgerRev) không đổi kể từ lúc kiểm tra. Mọi khoản chi hoặc thanh
-    // toán ghi chen vào giữa đều làm tăng ledgerRev nên giao dịch bị từ chối.
-    suspend fun removeMember(
-        group: SharedGroup,
-        uid: String,
-        target: String
-    ) {
-        require(group.isOwner(uid)) {
-            "Chỉ chủ nhóm được mời thành viên ra"
-        }
+    suspend fun removeMember(group: SharedGroup, uid: String, target: String) {
+        require(group.isOwner(uid)) { "Chỉ chủ nhóm được mời thành viên ra" }
+        removeSettledMember(group, uid, target)
+    }
 
-        require(target != group.ownerUid && group.isMember(target)) {
-            "Không thể mời người này ra khỏi nhóm"
-        }
+    suspend fun leave(group: SharedGroup, uid: String) = removeSettledMember(group, uid, uid)
 
+    // Không dùng sổ do UI vừa hiển thị để quyết định thay đổi thành viên.
+    // Rules buộc mỗi lần ghi chi/thanh toán phải tăng ledgerRev cùng lúc.
+    private suspend fun removeSettledMember(group: SharedGroup, uid: String, target: String) {
         val ref = groupRef(group.id)
-
-        val fresh = SharedGroup.fromDocument(
-            group.id,
-            requireNotNull(ref.get(Source.SERVER).await().data) {
-                "Nhóm không còn tồn tại"
-            }
-        )
-
-        require(!fresh.deleting) {
-            "Nhóm đang được xóa"
+        val fresh = SharedGroup.fromDocument(group.id, requireNotNull(ref.get(Source.SERVER).await().data) {
+            "Nhóm không còn tồn tại"
+        })
+        require(!fresh.deleting && fresh.isMember(uid) && fresh.isMember(target) && !fresh.isOwner(target)) {
+            "Thành viên hoặc nhóm đã thay đổi."
         }
-
-        require(loadBookFromServer(group.id, uid).canRemove(fresh, target)) {
-            "Thành viên cần tất toán và xử lý xong yêu cầu trước khi bị mời ra."
+        val settled = withContext(Dispatchers.Default) {
+            loadBookFromServer(group.id, uid).canExit(fresh, target)
         }
-
+        require(settled) { "Cần tất toán công nợ và xử lý hết các yêu cầu thanh toán trước." }
         db.runTransaction { tx ->
-            val data = requireNotNull(
-                tx.get(ref).data
-            )
-            require(SharedGroup.fromDocument(group.id, data) == fresh) {
-                "Sổ nhóm vừa thay đổi. Hãy kiểm tra lại công nợ."
-            }
-
-            tx.update(
-                ref,
-                mapOf<String, Any>(
-                    "ledgerUids" to fresh.accountingOrder,
-                    "memberUids" to (fresh.memberUids - target)
-                )
-            )
-
-            Unit
-
+            val current = SharedGroup.fromDocument(group.id, requireNotNull(tx.get(ref).data))
+            require(current == fresh) { "Sổ nhóm vừa thay đổi. Hãy kiểm tra lại công nợ." }
+            tx.update(ref, mapOf(
+                "ledgerUids" to fresh.accountingOrder,
+                "memberUids" to (fresh.memberUids - target)
+            ))
         }.await()
     }
 
@@ -514,33 +462,6 @@ class OnlineExpenseRepository(
             }
 
             tx.delete(ref)
-
-            Unit
-
-        }.await()
-    }
-
-    suspend fun leave(
-        group: SharedGroup,
-        uid: String
-    ) {
-        val ref = groupRef(group.id)
-
-        db.runTransaction { tx ->
-            val data = requireNotNull(
-                tx.get(ref).data
-            )
-            require(SharedGroup.fromDocument(group.id, data) == group) {
-                "Nhóm vừa thay đổi. Hãy kiểm tra lại."
-            }
-
-            tx.update(
-                ref,
-                mapOf<String, Any>(
-                    "ledgerUids" to group.accountingOrder,
-                    "memberUids" to (group.memberUids - uid)
-                )
-            )
 
             Unit
 
