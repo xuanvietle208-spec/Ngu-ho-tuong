@@ -68,7 +68,6 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NorthEast
@@ -185,7 +184,6 @@ fun MainScreen() {
         val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
         when (nav.tab) {
             2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
-            3 -> AppFab({ nav.push(Route.AddGroup) }, fabMod, label = "Tạo nhóm", icon = Icons.Rounded.GroupAdd)
         }
     }
     @Composable
