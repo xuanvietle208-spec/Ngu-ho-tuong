@@ -342,7 +342,7 @@ fun OverviewScreen() {
             Row(pad.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickPill(Icons.Rounded.NorthEast, "Thêm chi", c.expense, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
                 QuickPill(Icons.Rounded.SouthWest, "Thêm thu", c.income, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.INCOME)) }
-                QuickPill(Icons.Rounded.SwapHoriz, "Chuyển", c.primary, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
+                QuickPill(Icons.Rounded.SwapHoriz, "Chuyển ví", c.primary, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
             }
             Spacer(Modifier.height(12.dp))
             // Tiện ích: 6 ô, 3 cột trong một thẻ trắng (Báo cáo, Giao dịch đã có ở thanh dưới)
