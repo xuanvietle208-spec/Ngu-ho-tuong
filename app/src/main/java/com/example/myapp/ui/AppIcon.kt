@@ -42,7 +42,7 @@ fun Icon(
     }
     if (key != null && tone != null) {
         val m = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
-        BrandIcon(key, 24.dp, tone, modifier.then(m))
+        BrandIcon(key, modifier.then(m), tone = tone)
     } else {
         MaterialIcon(imageVector, contentDescription, modifier, tint)
     }

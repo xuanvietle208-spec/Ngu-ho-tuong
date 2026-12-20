@@ -10,6 +10,11 @@ import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.IntrinsicSize
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -93,7 +98,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationBarItem
@@ -211,7 +216,7 @@ fun MainScreen(display: Settings) {
     fun tabLabel(text: String) {
         val d = LocalDensity.current
         // Màn càng hẹp thì mỗi mục càng ít chỗ: hạ trần phóng chữ để nhãn dài nhất ("Tổng quan") không bị cắt
-        val maxScale = ((LocalConfiguration.current.screenWidthDp - 32) / 5f / 57f).coerceIn(1f, 1.3f)
+        val maxScale = ((LocalWindowInfo.current.containerDpSize.width.value - 32) / 5f / 57f).coerceIn(1f, 1.3f)
         CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, maxScale))) {
             Text(text, style = AppType.labelMedium.copy(fontSize = 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false)
         }
@@ -227,7 +232,7 @@ fun MainScreen(display: Settings) {
         ) {
             // Màn thấp (điện thoại nằm ngang): bỏ nhãn dưới icon cho vừa 5 tab; nhãn vẫn đọc được qua trợ năng.
             // Cột cuộn được để dù màn rất thấp vẫn chạm tới đủ tab.
-            val shortScreen = LocalConfiguration.current.screenHeightDp < 480
+            val shortScreen = LocalWindowInfo.current.containerDpSize.height < 480.dp
             Box(Modifier.width(80.dp).fillMaxHeight().background(c.card), contentAlignment = Alignment.Center) {
                 Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     tabs.indices.forEach { i ->
@@ -238,8 +243,8 @@ fun MainScreen(display: Settings) {
                             onClick = { nav.tab = i },
                             icon = {
                                 BrandIcon(
-                                    t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted,
-                                    Modifier.semantics { contentDescription = t.label },
+                                    t.brandKey, Modifier.semantics { contentDescription = t.label },
+                                    26.dp, if (on) IconTone.Brand else IconTone.Muted,
                                 )
                             },
                             label = if (shortScreen) null else ({ tabLabel(t.label) }),
@@ -268,7 +273,7 @@ fun MainScreen(display: Settings) {
                 NavigationBarItem(
                     selected = on,
                     onClick = { nav.tab = i },
-                    icon = { BrandIcon(t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted) },
+                    icon = { BrandIcon(t.brandKey, size = 26.dp, tone = if (on) IconTone.Brand else IconTone.Muted) },
                     label = { tabLabel(t.label) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = c.primary, selectedTextColor = c.primary, indicatorColor = Color.Transparent,
@@ -542,9 +547,11 @@ fun ReportScreen(onShowAll: () -> Unit) {
     val palette = listOf(c.primary, c.tertiary, c.warningBar, c.secondary, c.expense, c.outlineStrong)
     val s = remember(reportData, range, vm.period, today) { vm.series(reportData, range, today) }
 
+    val exportScope = rememberCoroutineScope()
+    var preparing by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportFormat by remember { mutableStateOf(ExportFormat.PDF) }
-    var exportFilterIndex by remember { mutableStateOf(0) } // 0: Thu & Chi, 1: Chi, 2: Thu
+    var exportFilterIndex by remember { androidx.compose.runtime.mutableIntStateOf(0) } // 0: Thu & Chi, 1: Chi, 2: Thu
     var exportAllTime by remember { mutableStateOf(false) }
 
     val createDocLauncher = rememberLauncherForActivityResult(
@@ -733,11 +740,34 @@ fun ReportScreen(onShowAll: () -> Unit) {
         }
     }
     if (showExportDialog) {
+        val exporting = vm.exporting || preparing
         val filterType = listOf(null, TxType.EXPENSE, TxType.INCOME)[exportFilterIndex]
         val exportTitle = if (exportAllTime) "Báo cáo Thu - Chi (Tất cả)" else "Báo cáo Thu - Chi ($reportTitle)"
+        fun prepare(onReady: (com.example.myapp.domain.ExportReport, ExportFormat) -> Unit) {
+            if (preparing || vm.exporting) return
+            val snapshot = data
+            val all = exportAllTime
+            val format = exportFormat
+            preparing = true
+            exportScope.launch {
+                try {
+                    val report = withContext(Dispatchers.Default) {
+                        vm.buildExportReport(snapshot, filterType, range, all, exportTitle)
+                    }
+                    onReady(report, format)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    vm.clearPendingSave()
+                    Toast.makeText(context, "Chưa thể tạo báo cáo. Hãy thử lại.", Toast.LENGTH_SHORT).show()
+                } finally {
+                    preparing = false
+                }
+            }
+        }
         @OptIn(ExperimentalLayoutApi::class)
         AlertDialog(
-            onDismissRequest = { if (!vm.exporting) showExportDialog = false },
+            onDismissRequest = { if (!exporting) showExportDialog = false },
             icon = { Icon(Icons.Rounded.Download, null) },
             title = { Text("Xuất báo cáo") },
             text = {
@@ -775,45 +805,47 @@ fun ReportScreen(onShowAll: () -> Unit) {
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
-                        enabled = !vm.exporting,
+                        enabled = !exporting,
                         onClick = {
-                            val report = vm.buildExportReport(data, filterType, range, exportAllTime, exportTitle)
-                            vm.exportToCacheAsync(
-                                report = report,
-                                format = exportFormat,
-                                onSuccess = { file ->
-                                    showExportDialog = false
-                                    runCatching {
-                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = exportFormat.mimeType
-                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            prepare { report, format ->
+                                vm.exportToCacheAsync(
+                                    report = report,
+                                    format = format,
+                                    onSuccess = { file ->
+                                        showExportDialog = false
+                                        runCatching {
+                                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = format.mimeType
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "Chia sẻ / Mở báo cáo"))
+                                        }.onFailure {
+                                            Toast.makeText(context, "Không thể chia sẻ: ${it.message}", Toast.LENGTH_SHORT).show()
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "Chia sẻ / Mở báo cáo"))
-                                    }.onFailure {
-                                        Toast.makeText(context, "Không thể chia sẻ: ${it.message}", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onError = {
-                                    Toast.makeText(context, "Không thể tạo file: ${it.message}", Toast.LENGTH_SHORT).show()
-                                },
-                            )
+                                    },
+                                    onError = {
+                                        Toast.makeText(context, "Không thể tạo file: ${it.message}", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                            }
                         },
                     ) { Text("Chia sẻ") }
                     TextButton(
-                        enabled = !vm.exporting,
+                        enabled = !exporting,
                         onClick = {
-                            val report = vm.buildExportReport(data, filterType, range, exportAllTime, exportTitle)
-                            vm.prepareSaveExport(report, exportFormat)
-                            showExportDialog = false
-                            createDocLauncher.launch("bao_cao_thu_chi.${exportFormat.extension}")
+                            prepare { report, format ->
+                                vm.prepareSaveExport(report, format)
+                                showExportDialog = false
+                                createDocLauncher.launch("bao_cao_thu_chi.${format.extension}")
+                            }
                         },
                     ) { Text("Lưu file") }
                 }
             },
             dismissButton = {
-                TextButton(enabled = !vm.exporting, onClick = { showExportDialog = false }) { Text("Hủy") }
+                TextButton(enabled = !exporting, onClick = { showExportDialog = false }) { Text("Hủy") }
             },
         )
     }

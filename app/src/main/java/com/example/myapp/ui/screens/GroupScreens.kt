@@ -412,7 +412,7 @@ fun JoinGroupScreen() {
 /** Trả về thời gian hiện tại và tự cập nhật đúng lúc mã/yêu cầu sớm nhất hết hạn. */
 @Composable
 private fun rememberClockUntilNextExpiry(invites: List<GroupInvite>): Long {
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var now by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
     val nextExpiry = invites.filter { it.isActiveAt(now) }.minOfOrNull { it.expiresAtMillis() }
     LaunchedEffect(nextExpiry) {
         now = System.currentTimeMillis()
@@ -1056,7 +1056,7 @@ private fun DebtPanel(
 ) {
     val c = AppTheme.colors
     var history by rememberSaveable { mutableStateOf(false) }
-    var limit by rememberSaveable { mutableStateOf(5) }
+    var limit by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(5) }
 
     fun line(t: Transfer) = "${book.label(t.from)} → " + "${book.label(t.to)} · " + t.amount.vnd()
     fun sentence(t: Transfer) = "${book.label(t.from)} trả ${book.label(t.to)} ${t.amount.vnd()}"

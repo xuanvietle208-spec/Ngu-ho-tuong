@@ -173,6 +173,15 @@ fun WalletsScreen(hide: Boolean) {
     val nav = LocalNav.current
     val vm = appViewModel { WalletsViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val counts = remember(data.txns) {
+        val result = mutableMapOf<String, Int>()
+        fun count(id: String) { result[id] = (result[id] ?: 0) + 1 }
+        data.txns.forEach { t ->
+            count(t.walletId)
+            t.toWalletId?.takeIf { it != t.walletId }?.let(::count)
+        }
+        result
+    }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Ví của tôi", onBack = { nav.pop() })
         LazyColumn(
@@ -196,7 +205,7 @@ fun WalletsScreen(hide: Boolean) {
                     WalletCard(
                         w.name, w.icon, if (hide) "••••••" else w.balance.vnd(),
                         "Loại ví" to kindLabel(w.iconKey),
-                        "Giao dịch" to "${data.walletTxnCount(w.id)}",
+                        "Giao dịch" to "${counts[w.id] ?: 0}",
                         colorIndex = i,
                         onClick = { nav.push(Route.WalletDetail(w.id)) },
                     )
@@ -230,7 +239,13 @@ fun WalletDetailScreen(id: String, openSettings: Boolean, hide: Boolean) {
     val month = remember(data, today, vm) { vm.month(data, today) }
     val count = remember(data, id) { data.walletTxnCount(id) }
     val balance = if (hide) "••••••" else w.balance.vnd()
-    val txns = if (vm.tab == 1) remember(data, vm) { vm.txns(data) } else emptyList()
+    val txns by androidx.compose.runtime.produceState<List<com.example.myapp.data.Txn>?>(
+        null, vm, data, vm.tab,
+    ) {
+        if (vm.tab == 1) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.txns(data) }
+        }
+    }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar(w.name, onBack = { nav.pop() }, actions = {
             AppIconButton(Icons.Rounded.Settings, "Cài đặt ví", { vm.sheet = true }, tint = c.text, filled = true)
@@ -273,12 +288,14 @@ fun WalletDetailScreen(id: String, openSettings: Boolean, hide: Boolean) {
                         }
                     }
                 }
-            } else if (txns.isEmpty()) {
+            } else if (txns == null) {
+                item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            } else if (txns.isNullOrEmpty()) {
                 item {
                     Text("Ví này chưa có giao dịch nào.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(4.dp))
                 }
             } else {
-                items(txns, key = { it.id }) { t ->
+                items(txns.orEmpty(), key = { it.id }) { t ->
                     AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories, hide) }
                 }
             }
