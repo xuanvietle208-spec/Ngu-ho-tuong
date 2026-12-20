@@ -5,9 +5,11 @@ import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.SampleData
 import com.example.myapp.data.Session
 import com.example.myapp.data.TxType
+import com.example.myapp.data.Wallet
 import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
+import com.example.myapp.ui.viewmodel.TransactionsViewModel
 import com.example.myapp.ui.viewmodel.LoginViewModel
 import com.example.myapp.ui.viewmodel.RegisterViewModel
 import kotlinx.coroutines.Dispatchers
@@ -142,6 +144,46 @@ private class FakeSharedGroupRepository :
 class ViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun cancellingKeepsIncomeAndConfirmingAllowsNegativeBalanceAndStopsRepeat() {
+        val repo = FakeFinance()
+        val initial = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 0, "cash")))
+            .addTxn("Lương", 100_000, TxType.INCOME, "salary", "cash", recurring = true)
+            .addTxn("Ăn trưa", 80_000, TxType.EXPENSE, "food", "cash")
+        repo.data.value = initial
+        val vm = TransactionsViewModel(repo)
+        val income = initial.txns.last()
+        vm.requestDelete(income)
+        val preview = initial.previewDeletion(vm.deleteId!!)!!
+        assertEquals(-80_000L, preview.deficitWallet!!.balance)
+        vm.cancelDelete()
+        assertNull(vm.deleteId)
+        assertEquals(initial, repo.data.value)
+
+        vm.requestDelete(income)
+        vm.confirmDelete(preview)
+        assertNull(vm.deleteId)
+        assertEquals(-80_000L, repo.data.value.totalBalance)
+        assertEquals(listOf(initial.txns.first()), repo.data.value.txns)
+    }
+
+    @Test fun staleConfirmationCannotSilentlyOverdrawTheWallet() {
+        val repo = FakeFinance()
+        val initial = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 0, "cash")))
+            .addTxn("Lương", 100_000, TxType.INCOME, "salary", "cash")
+        repo.data.value = initial
+        val vm = TransactionsViewModel(repo)
+        vm.requestDelete(initial.txns.single())
+        val shown = initial.previewDeletion(vm.deleteId!!)!!
+        assertNull(shown.deficitWallet)
+        repo.update { it.addTxn("Đi lại", 30_000, TxType.EXPENSE, "transport", "cash") }
+        vm.confirmDelete(shown)
+        assertEquals(70_000L, repo.data.value.totalBalance)
+        val updated = repo.data.value.previewDeletion(vm.deleteId!!)!!
+        assertEquals(-30_000L, updated.deficitWallet!!.balance)
+        vm.confirmDelete(updated)
+        assertEquals(-30_000L, repo.data.value.totalBalance)
+    }
 
     @Test fun recurringSwitchCreatesScheduleAndCanBeStopped() {
         val repo = FakeFinance()

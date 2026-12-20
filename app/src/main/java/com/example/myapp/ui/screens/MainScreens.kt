@@ -84,9 +84,12 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SouthWest
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import com.example.myapp.ui.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -121,6 +124,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.navigation.Route
@@ -134,6 +138,8 @@ import com.example.myapp.ui.viewmodel.ReportViewModel
 import com.example.myapp.ui.viewmodel.TransactionsViewModel
 import com.example.myapp.ui.viewmodel.AccountViewModel
 import com.example.myapp.data.TxType
+import com.example.myapp.data.Txn
+import com.example.myapp.data.Wallet
 import com.example.myapp.data.vnd
 import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
@@ -314,7 +320,8 @@ fun OverviewScreen() {
             // Số dư: chữ tối to đậm trên nền nhạt, nút mắt màu xanh để luôn nhìn thấy
             Column(pad) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tổng số dư · ${data.wallets.size} ví", style = AppType.labelLarge, color = c.textMuted)
+                    val label = if (!hide && data.totalBalance < 0) "Thâm hụt" else "Tổng số dư"
+                    Text("$label · ${data.wallets.size} ví", style = AppType.labelLarge, color = c.textMuted)
                     Box(
                         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { vm.toggleHideBalance() },
                         contentAlignment = Alignment.Center,
@@ -328,7 +335,7 @@ fun OverviewScreen() {
                 }
                 Text(
                     if (hide) "••••••••" else data.totalBalance.vnd(),
-                    style = AppType.amountL, color = c.text, maxLines = 1,
+                    style = AppType.amountL, color = if (!hide && data.totalBalance < 0) c.expense else c.text, maxLines = 1,
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -948,10 +955,7 @@ fun TransactionsScreen() {
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton({
-                        vm.toDelete = t
-                        vm.selectedTxn = null
-                    }) { Text("Xóa", color = c.expense) }
+                    TextButton({ vm.requestDelete(t) }) { Text("Xóa", color = c.expense) }
                     TextButton({ vm.selectedTxn = null }) { Text("Đóng") }
                 }
             },
@@ -975,18 +979,76 @@ fun TransactionsScreen() {
             },
         )
     }
-    vm.toDelete?.let { t ->
-        AlertDialog(
-            onDismissRequest = { vm.toDelete = null },
-            icon = { Icon(Icons.Rounded.Delete, null) },
-            title = { Text("Xóa giao dịch?") },
-            text = {
-                val extra = if (t.nextRepeatDay != null) " Lịch lặp cũng sẽ dừng." else ""
-                Text("Xóa “${t.title} · ${t.amount.vnd()}” và cập nhật lại số dư ví.$extra Không thể hoàn tác.")
-            },
-            confirmButton = { TextButton({ vm.confirmDelete() }) { Text("Xóa", color = c.expense) } },
-            dismissButton = { TextButton({ vm.toDelete = null }) { Text("Hủy") } },
-        )
+    vm.deleteId?.let { id ->
+        val preview = remember(data, id) { data.previewDeletion(id) }
+        if (preview == null) {
+            androidx.compose.runtime.LaunchedEffect(id) { vm.cancelDelete() }
+        } else if (preview.deficitWallet != null) {
+            DeficitDialog(preview.txn, preview.deficitWallet, vm::cancelDelete) { vm.confirmDelete(preview) }
+        } else {
+            val t = preview.txn
+            AlertDialog(
+                onDismissRequest = vm::cancelDelete,
+                icon = { Icon(Icons.Rounded.Delete, null) },
+                title = { Text("Xóa giao dịch?") },
+                text = {
+                    val extra = if (t.nextRepeatDay != null) " Lịch lặp cũng sẽ dừng." else ""
+                    Text("Xóa “${t.title} · ${t.amount.vnd()}” và cập nhật lại số dư ví.$extra Không thể hoàn tác.")
+                },
+                confirmButton = { TextButton({ vm.confirmDelete(preview) }) { Text("Xóa", color = c.expense) } },
+                dismissButton = { TextButton(vm::cancelDelete) { Text("Hủy") } },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DeficitDialog(txn: Txn, wallet: Wallet, onCancel: () -> Unit, onDelete: () -> Unit) {
+    val c = AppTheme.colors
+    Dialog(onDismissRequest = onCancel) {
+        Column(
+            Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                .background(c.card).verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IconBadge(Icons.Rounded.Warning, Tone.Warning, 48.dp)
+            Spacer(Modifier.height(12.dp))
+            Text("Số dư ví sẽ âm", style = AppType.titleScreen, color = c.text, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Xóa “${txn.title}” · ${txn.amount.vnd()}",
+                style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.fillMaxWidth().background(c.errorContainer, RoundedCornerShape(16.dp)).padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(wallet.name, style = AppType.bodyBold, color = c.onErrorContainer, textAlign = TextAlign.Center)
+                Text(wallet.balance.vnd(), style = AppType.titleScreen, color = c.expense, textAlign = TextAlign.Center)
+                Text("Số dư sau khi xóa", style = AppType.label, color = c.onErrorContainer)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (txn.nextRepeatDay == null) "Không thể hoàn tác sau khi xóa."
+                else "Lịch lặp cũng sẽ dừng. Không thể hoàn tác.",
+                style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val button = Modifier.weight(1f).heightIn(min = 48.dp)
+                Button(
+                    onClick = onCancel, modifier = button,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.container, contentColor = c.text),
+                    contentPadding = PaddingValues(8.dp),
+                ) { Text("Hủy", style = AppType.button) }
+                Button(
+                    onClick = onDelete, modifier = button,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.expense, contentColor = MaterialTheme.colorScheme.onError),
+                    contentPadding = PaddingValues(8.dp),
+                ) { Text("Vẫn xóa", style = AppType.button, textAlign = TextAlign.Center) }
+            }
+        }
     }
 }
 

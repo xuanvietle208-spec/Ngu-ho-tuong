@@ -230,8 +230,8 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
             }
             if (vm.tab == 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Số dư", style = AppType.bodyStrong, color = c.textMuted, modifier = Modifier.weight(1f))
-                    Text(w.balance.vnd(), style = AppType.titleScreen, color = c.text)
+                    Text(if (w.balance < 0) "Thâm hụt" else "Số dư", style = AppType.bodyStrong, color = c.textMuted, modifier = Modifier.weight(1f))
+                    Text(w.balance.vnd(), style = AppType.titleScreen, color = if (w.balance < 0) c.expense else c.text)
                 }
                 WalletCard(
                     w.name, w.icon, w.balance.vnd(),

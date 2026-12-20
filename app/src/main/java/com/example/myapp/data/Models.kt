@@ -1,7 +1,5 @@
 package com.example.myapp.data
 
-import kotlin.math.abs
-
 /** Model thuần Kotlin (không phụ thuộc Android/Compose) và bất biến. */
 
 enum class TxType(val label: String) { EXPENSE("Chi tiêu"), INCOME("Thu nhập"), TRANSFER("Chuyển ví") }
@@ -286,9 +284,13 @@ data class Group(
     }
 }
 
-// Định dạng tiền Việt: 18.450.000 đ
-fun Long.vnd(): String {
-    val s = abs(this).toString()
+// Số dư giữ dấu âm. Dòng thu/chi dùng dấu riêng theo loại giao dịch.
+fun Long.vnd() = (if (this < 0) "−" else "") + vndMagnitude()
+
+fun Long.vndSigned(plus: Boolean) = (if (plus) "+" else "−") + vndMagnitude()
+
+private fun Long.vndMagnitude(): String {
+    val s = toString().removePrefix("-")
     val sb = StringBuilder()
     s.reversed().forEachIndexed { i, ch ->
         if (i > 0 && i % 3 == 0) sb.append('.')
@@ -296,5 +298,3 @@ fun Long.vnd(): String {
     }
     return sb.reverse().toString() + " đ"
 }
-
-fun Long.vndSigned(plus: Boolean) = (if (plus) "+" else "−") + vnd()
