@@ -139,7 +139,6 @@ import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
 import com.example.myapp.ui.AppCard
 import com.example.myapp.ui.AppChip
-import com.example.myapp.ui.AppFab
 import com.example.myapp.ui.AppIconButton
 import com.example.myapp.ui.AppProgress
 import com.example.myapp.ui.BtnStyle
@@ -191,10 +190,6 @@ fun MainScreen() {
                     else -> AccountScreen()
                 }
             }
-        }
-        val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-        when (nav.tab) {
-            2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
         }
     }
     @Composable
@@ -342,7 +337,7 @@ fun OverviewScreen() {
             Row(pad.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickPill(Icons.Rounded.NorthEast, "Thêm chi", c.expense, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.EXPENSE)) }
                 QuickPill(Icons.Rounded.SouthWest, "Thêm thu", c.income, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.INCOME)) }
-                QuickPill(Icons.Rounded.SwapHoriz, "Chuyển", c.primary, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
+                QuickPill(Icons.Rounded.SwapHoriz, "Chuyển ví", c.primary, Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.AddTxn(TxType.TRANSFER)) }
             }
             Spacer(Modifier.height(12.dp))
             // Tiện ích: 6 ô, 3 cột trong một thẻ trắng (Báo cáo, Giao dịch đã có ở thanh dưới)
@@ -885,7 +880,7 @@ fun TransactionsScreen() {
         // Mỗi giao dịch là một mục có khóa riêng: chỉ dựng phần đang thấy, và dòng dời chỗ mượt khi thêm, xóa, lọc
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "hero") { AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
