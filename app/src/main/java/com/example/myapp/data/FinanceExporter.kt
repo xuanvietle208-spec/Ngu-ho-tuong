@@ -26,6 +26,11 @@ class AndroidFinanceExporter(
 
     override fun exportToCache(report: ExportReport, format: ExportFormat): File {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        // Không xóa ngay sau khi gửi, ứng dụng nhận có thể mở tệp trễ.
+        val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        dir.listFiles()?.forEach { old ->
+            if (old.isFile && old.name.startsWith("bao_cao_thu_chi_") && old.lastModified() < cutoff) old.delete()
+        }
         val fileName = "bao_cao_thu_chi_${System.currentTimeMillis()}.${format.extension}"
         val file = File(dir, fileName)
         FileOutputStream(file).use { out ->

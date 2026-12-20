@@ -295,7 +295,7 @@ fun OverviewScreen(hide: Boolean, openTransactions: (Boolean) -> Unit) {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     val greeting = when (hour) { in 5..10 -> "Chào buổi sáng"; in 11..13 -> "Chào buổi trưa"; in 14..17 -> "Chào buổi chiều"; else -> "Chào buổi tối" }
     val budgets = remember(monthData) { monthData.budgetStatuses() }
-    val recent = remember(data) { data.recentFirst.take(3) }
+    val recent = remember(data) { data.latest(3) }
     // Phần đầu nền xanh rất nhạt, nhạt dần về màu nền; nền đứng yên, nội dung cuộn trên nó.
     val tintHeight = with(LocalDensity.current) { 360.dp.toPx() }
     Box(
@@ -528,7 +528,7 @@ fun ReportScreen(onShowAll: () -> Unit) {
     val range = remember(today, vm.period, vm.offset) { vm.getRange(today) }
     val reportData = remember(data, range) { vm.getReportData(data, range) }
     val reportTitle = vm.getTitle(range)
-    val parts = reportData.expenseByCategory()
+    val parts = remember(reportData) { reportData.expenseByCategory() }
     val income = reportData.totalIncome
     val total = reportData.totalExpense
     val remaining = reportData.netIncome
@@ -620,14 +620,14 @@ fun ReportScreen(onShowAll: () -> Unit) {
                     PillToggle("Thu nhập", vm.listType == TxType.INCOME, Modifier.weight(1f)) { vm.listType = TxType.INCOME }
                     PillToggle("Chi tiêu", vm.listType == TxType.EXPENSE, Modifier.weight(1f)) { vm.listType = TxType.EXPENSE }
                 }
-                val list = reportData.recentFirst.filter { it.type == vm.listType }
+                val list = remember(reportData, vm.listType) { reportData.latest(5, vm.listType) }
                 if (list.isEmpty()) {
                     Text(
                         "Không có khoản ${if (vm.listType == TxType.INCOME) "thu" else "chi"} nào trong kỳ này.",
                         style = AppType.body, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     )
                 } else {
-                    list.take(5).forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) } }
+                    list.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) } }
                 }
             }
             AppCard {
@@ -868,7 +868,16 @@ fun TransactionsScreen(vm: TransactionsViewModel) {
     }
     val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
-    val list = vm.visible(data)
+    val filter = vm.filter
+    val query = vm.query
+    // Hủy phép lọc cũ khi gõ tiếp. Giữ danh sách hiện tại đến khi kết quả mới sẵn sàng.
+    val byDay by androidx.compose.runtime.produceState(
+        emptyMap<Int, List<Txn>>(), data, filter, query,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            vm.visible(data, filter, query).groupBy { it.day }
+        }
+    }
     val today = rememberToday()
     val currentMonth = FinanceDate.month(today)
     val monthData = remember(data, today) {
@@ -919,14 +928,14 @@ fun TransactionsScreen(vm: TransactionsViewModel) {
                     Text("Chọn giao dịch gốc để xem kỳ tới hoặc dừng lịch lặp.", style = AppType.body, color = c.textMuted, modifier = Modifier.animateItem())
                 }
             }
-            if (list.isEmpty()) item(key = "empty") {
+            if (byDay.isEmpty()) item(key = "empty") {
                 Column(Modifier.animateItem().fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ReceiptLong, null, tint = c.outlineStrong, modifier = Modifier.size(48.dp))
                     Text("Chưa có giao dịch phù hợp", style = AppType.titleCard, color = c.text)
                     Text("Thử đổi bộ lọc hoặc thêm giao dịch ở tab Tổng quan.", style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center)
                 }
             }
-            list.groupBy { it.day }.forEach { (day, items) ->
+            byDay.forEach { (day, items) ->
                 item(key = "day:$day") { Row(Modifier.animateItem().fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)) {
                     Text(Catalog.dayLabel(day), style = AppType.bodyBold, color = c.primary, modifier = Modifier.weight(1f))
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }

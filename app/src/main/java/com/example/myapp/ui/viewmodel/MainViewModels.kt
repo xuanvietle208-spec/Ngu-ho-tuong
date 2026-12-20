@@ -278,11 +278,23 @@ class ReportViewModel(
                     for (m in 1..12) buckets += "T$m" to (y * 10000 + m * 100 + 1)..(y * 10000 + m * 100 + 31)
                 }
             }
-            fun sum(type: TxType, r: IntRange) = d.txns.filter { it.type == type && it.day in r }.sumOf { it.amount }
+            val indices = buckets.indices.associateBy { buckets[it].second.first }
+            val income = LongArray(buckets.size)
+            val expense = LongArray(buckets.size)
+            for (t in d.txns) {
+                if (!range.containsDate(t.day)) continue
+                val key = if (period == ReportPeriod.YEAR) t.day / 100 * 100 + 1 else t.day
+                val index = indices[key] ?: continue
+                when (t.type) {
+                    TxType.INCOME -> income[index] += t.amount
+                    TxType.EXPENSE -> expense[index] += t.amount
+                    TxType.TRANSFER -> Unit
+                }
+            }
             return Series(
                 labels = buckets.map { it.first },
-                income = buckets.map { sum(TxType.INCOME, it.second) },
-                expense = buckets.map { sum(TxType.EXPENSE, it.second) },
+                income = income.toList(),
+                expense = expense.toList(),
                 pastCount = buckets.count { it.second.first <= today },
             )
         }
@@ -312,12 +324,15 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
     var deleteId by mutableStateOf<Long?>(null)
         private set
 
-    fun visible(d: FinanceData): List<Txn> {
+    fun visible(d: FinanceData, filter: Int = this.filter, query: String = this.query): List<Txn> {
         val type = listOf(null, TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER).getOrNull(filter)
-        return d.recentFirst
-            .filter { filter != 4 || it.nextRepeatDay != null }
-            .filter { type == null || it.type == type }
-            .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+        val all = query.isBlank()
+        if (filter == 0 && all) return d.recentFirst
+        return d.recentFirst.filter {
+            (filter != 4 || it.nextRepeatDay != null) &&
+                (type == null || it.type == type) &&
+                (all || it.title.contains(query, ignoreCase = true))
+        }
     }
 
     var dateError by mutableStateOf<String?>(null)
