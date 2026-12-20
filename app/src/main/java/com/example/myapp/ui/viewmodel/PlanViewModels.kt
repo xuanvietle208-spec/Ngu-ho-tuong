@@ -13,10 +13,11 @@ import com.example.myapp.domain.BudgetStatus
 import com.example.myapp.data.Goal
 
 class PlanViewModel(
-    private val finance: FinanceRepository
+    private val finance: FinanceRepository,
+    showGoals: Boolean = false,
 ) : ViewModel() {
     val data = finance.data
-    var segment by mutableIntStateOf(0)
+    var segment by mutableIntStateOf(if (showGoals) 1 else 0)
 
     // ================= NGÂN SÁCH =================
 

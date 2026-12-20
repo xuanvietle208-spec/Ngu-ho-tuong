@@ -7,7 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapp.data.AuthRepository
 import com.example.myapp.data.FinanceRepository
-import com.example.myapp.data.SettingsRepository
+import com.example.myapp.data.Settings
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import com.example.myapp.domain.postDueTransactions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,12 +22,12 @@ import com.example.myapp.domain.FinanceData
 class AppViewModel(
     private val auth: AuthRepository,
     private val finance: FinanceRepository,
-    settingsRepo: SettingsRepository,
+    displaySettings: Flow<Settings>,
 ) : ViewModel() {
     var ready by mutableStateOf(false)
         private set
     val signedIn: Boolean get() = auth.session.value != null
-    val darkMode = mapState(settingsRepo.settings) { it.darkMode }
+    val settings = displaySettings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     var scheduleError by mutableStateOf(false)
         private set

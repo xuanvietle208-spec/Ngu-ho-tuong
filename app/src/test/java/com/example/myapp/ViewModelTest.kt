@@ -11,7 +11,7 @@ import com.example.myapp.domain.FinanceData
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.AppViewModel
 import com.example.myapp.ui.viewmodel.FinanceWriteViewModel
-import com.example.myapp.data.SettingsRepository
+import com.example.myapp.data.Settings
 import com.example.myapp.ui.viewmodel.TransactionsViewModel
 import com.example.myapp.ui.viewmodel.WalletDetailViewModel
 import com.example.myapp.ui.viewmodel.LoginViewModel
@@ -150,6 +150,32 @@ class ViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 
+    @Test fun planStartsOnRequestedSectionAndKeepsManualSelection() {
+        val repo = FakeFinance()
+        assertEquals(0, PlanViewModel(repo).segment)
+        val savings = PlanViewModel(repo, showGoals = true)
+        assertEquals(1, savings.segment)
+        savings.segment = 0
+        assertEquals(0, savings.segment)
+    }
+
+    @Test fun shortcutsResetFiltersAndOnlySearchRequestsFocusOnce() {
+        val repo = FakeFinance()
+        val vm = TransactionsViewModel(repo)
+        vm.filter = 2
+        vm.query = "Không có kết quả"
+        vm.showAll()
+        assertEquals(repo.data.value.recentFirst, vm.visible(repo.data.value))
+        assertFalse(vm.consumeSearchRequest())
+        vm.filter = 4
+        vm.query = "Từ khóa cũ"
+        vm.showAll(search = true)
+        assertEquals(0, vm.filter)
+        assertEquals("", vm.query)
+        assertTrue(vm.consumeSearchRequest())
+        assertFalse(vm.consumeSearchRequest())
+    }
+
     @Test fun failedTransactionKeepsFormAndRetrySavesExactlyOnce() = runTest {
         val gate = CompletableDeferred<Unit>()
         val repo = object : FakeFinance() {
@@ -196,7 +222,7 @@ class ViewModelTest {
                 if (failOpen) throw IllegalStateException("Migration failed")
             }
         }
-        val vm = AppViewModel(auth, repo, SettingsRepository())
+        val vm = AppViewModel(auth, repo, flowOf(Settings()))
         assertFalse(vm.ready)
         assertTrue(vm.openFailed)
         repo.failOpen = false

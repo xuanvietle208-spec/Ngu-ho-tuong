@@ -27,10 +27,10 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.navigation.NavViewModel
 import com.example.myapp.ui.navigation.Route
+import com.example.myapp.data.Settings
 import com.example.myapp.ui.screens.AddTxnScreen
 import com.example.myapp.ui.screens.BackupScreen
 import com.example.myapp.ui.screens.CategoriesScreen
-import com.example.myapp.ui.screens.ConfirmOcrScreen
 import com.example.myapp.ui.screens.ForgotScreen
 import com.example.myapp.ui.screens.IntroScreen
 import com.example.myapp.ui.screens.JoinGroupScreen
@@ -38,7 +38,6 @@ import com.example.myapp.ui.screens.LoginScreen
 import com.example.myapp.ui.screens.MainScreen
 import com.example.myapp.ui.screens.PlanScreen
 import com.example.myapp.ui.screens.RegisterScreen
-import com.example.myapp.ui.screens.ScanScreen
 import com.example.myapp.ui.screens.SecurityScreen
 import com.example.myapp.ui.screens.WalletsScreen
 import com.example.myapp.ui.screens.WalletDetailScreen
@@ -65,7 +64,7 @@ private fun CenteredContent(maxWidth: Dp, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun App(nav: NavViewModel) {
+fun App(nav: NavViewModel, display: Settings) {
     val c = AppTheme.colors
     BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
     val entry = nav.current
@@ -93,11 +92,9 @@ fun App(nav: NavViewModel) {
                             Route.Login -> LoginScreen()
                             Route.Register -> RegisterScreen()
                             Route.Forgot -> ForgotScreen()
-                            Route.Main -> MainScreen()
+                            Route.Main -> MainScreen(display)
                             is Route.AddTxn -> AddTxnScreen(r.type)
-                            Route.Scan -> ScanScreen()
-                            Route.ConfirmOcr -> ConfirmOcrScreen()
-                            Route.Plan -> PlanScreen()
+                            is Route.Plan -> PlanScreen(r.showGoals)
                             Route.Wallets -> WalletsScreen()
                             is Route.WalletDetail -> WalletDetailScreen(r.id, r.openSettings)
                             is Route.WalletMove -> WalletMoveScreen(r.id, r.incoming)

@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.TxType
-import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceDate
 
 // Chụp giá trị lúc nhấn Lưu. Trong khi chờ Room, lịch lặp có thể đã trừ tiền từ ví.
@@ -123,63 +122,5 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
             day = day,
             recurring = recurring
         )
-    }
-}
-
-class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() {
-    val data = finance.data
-    var store by mutableStateOf("Highlands Coffee")
-    var amount by mutableStateOf("59000")
-        private set
-    var categoryId by mutableStateOf(
-        finance.data.value.effectiveCategories
-            .firstOrNull { it.type == TxType.EXPENSE }
-            ?.id.orEmpty()
-    )
-    var walletId by mutableStateOf(
-        finance.data.value.wallets.firstOrNull()?.id.orEmpty()
-    )
-    var day by mutableIntStateOf(FinanceDate.today())
-    private var tried by mutableStateOf(false)
-
-    private val amountValue get() = amount.toLongOrNull() ?: 0L
-    val storeError get() = if (tried && store.isBlank()) "Vui lòng nhập tên cửa hàng" else null
-    val dateError: String?
-        get() = if (tried) {
-            FinanceDate.transactionDayError(day)
-        } else null
-    val amountError: String?
-        get() {
-            if (!tried) return null
-
-            val wallet = finance.data.value.wallets
-                .firstOrNull { it.id == walletId }
-
-            return when {
-                amountValue <= 0 ->
-                    "Số tiền phải lớn hơn 0"
-
-                wallet == null ->
-                    "Không tìm thấy ví"
-
-                amountValue > wallet.balance ->
-                    "Số dư ví không đủ"
-
-                else -> null
-            }
-        }
-    val expenseCategories get() = finance.data.value.effectiveCategories.filter { it.type == TxType.EXPENSE }
-
-    fun onAmount(value: String) { amount = digits(value) }
-
-    suspend fun save(): Boolean {
-        tried = true
-        if (storeError != null || amountError != null || dateError != null) {
-            return false
-        }
-        if (expenseCategories.none { it.id == categoryId }) {
-            return false
-        }
-        return finance.saveTransaction(store, amountValue, TxType.EXPENSE, categoryId, walletId, day = day)
     }
 }

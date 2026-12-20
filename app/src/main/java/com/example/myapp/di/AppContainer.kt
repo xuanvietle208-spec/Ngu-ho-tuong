@@ -22,7 +22,7 @@ class AppContainer(context: Context) {
     val financeExporter: FinanceExporter = AndroidFinanceExporter(context.applicationContext)
 
     val auth: AuthRepository = FirebaseAuthRepository(finance)
-    val settings = SettingsRepository()
+    val settings = SettingsRepository(context)
 
     val firestore: FirebaseFirestore by lazy {
         FirebaseFirestore.getInstance()

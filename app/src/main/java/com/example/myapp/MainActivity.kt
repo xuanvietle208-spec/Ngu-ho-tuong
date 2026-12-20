@@ -29,7 +29,7 @@ import com.example.myapp.ui.theme.MyAppTheme
 class MainActivity : ComponentActivity() {
     private val appViewModel: AppViewModel by viewModels {
         val c = (application as MyApp).container
-        viewModelFactory { initializer { AppViewModel(c.auth, c.finance, c.settings) } }
+        viewModelFactory { initializer { AppViewModel(c.auth, c.finance, c.settings.settings) } }
     }
     private val nav: NavViewModel by viewModels()
 
@@ -51,8 +51,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         nav.start(if (appViewModel.signedIn) Route.Main else Route.Intro)
         setContent {
-            val darkMode by appViewModel.darkMode.collectAsStateWithLifecycle()
-            val dark = darkMode ?: isSystemInDarkTheme()
+            val settings by appViewModel.settings.collectAsStateWithLifecycle()
+            val display = settings ?: return@setContent
+            val dark = display.darkMode ?: isSystemInDarkTheme()
             // Icon thanh trạng thái/điều hướng theo giao diện của app, không theo hệ thống.
             LaunchedEffect(dark) {
                 val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -90,7 +91,7 @@ class MainActivity : ComponentActivity() {
                     }
                     androidx.compose.runtime.CompositionLocalProvider(LocalAppLock provides appLock) {
                         unlockedState.SaveableStateProvider("unlocked") {
-                            App(nav)
+                            App(nav, display)
                         }
                     }
                 }

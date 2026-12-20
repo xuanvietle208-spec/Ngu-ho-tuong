@@ -75,10 +75,10 @@ import com.example.myapp.ui.CATEGORY_ICON_OPTIONS
 
 // ---------------- S16 Kế hoạch ----------------
 @Composable
-fun PlanScreen() {
+fun PlanScreen(showGoals: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    val vm = appViewModel { PlanViewModel(finance) }
+    val vm = appViewModel { PlanViewModel(finance, showGoals) }
     val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()

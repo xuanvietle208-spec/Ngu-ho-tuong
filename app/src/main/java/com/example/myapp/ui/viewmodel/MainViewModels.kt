@@ -37,11 +37,10 @@ class OverviewViewModel(
     private val settingsRepo: SettingsRepository,
 ) : ViewModel() {
     val data = finance.data
-    val settings = settingsRepo.settings
     val userName get() = auth.session.value?.name.orEmpty()
     val firstName get() = auth.session.value?.firstName ?: "bạn"
 
-    fun toggleHideBalance() = settingsRepo.update { it.copy(hideBalance = !it.hideBalance) }
+    suspend fun toggleHideBalance() = settingsRepo.toggleHideBalance()
 }
 
 class ReportViewModel(
@@ -294,6 +293,20 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
     val data = finance.data
     var filter by mutableIntStateOf(0) // 0 tất cả, 1 chi, 2 thu, 3 chuyển ví, 4 lịch tháng
     var query by mutableStateOf("")
+    private var searchRequested = false
+
+    fun showAll(search: Boolean = false) {
+        filter = 0
+        query = ""
+        searchRequested = search
+    }
+
+    fun consumeSearchRequest(): Boolean {
+        val requested = searchRequested
+        searchRequested = false
+        return requested
+    }
+
     var selectedTxn by mutableStateOf<Txn?>(null)
     var editingDateTxn by mutableStateOf<Txn?>(null)
     var deleteId by mutableStateOf<Long?>(null)
@@ -352,7 +365,6 @@ class AccountViewModel(
     private val settingsRepo: SettingsRepository,
 ) : ViewModel() {
     val data = finance.data
-    val settings = settingsRepo.settings
     val name get() = auth.session.value?.name.orEmpty()
     val email get() = auth.session.value?.email.orEmpty()
 
@@ -362,7 +374,7 @@ class AccountViewModel(
     var logoutError by mutableStateOf<String?>(null)
         private set
 
-    fun setDarkMode(on: Boolean) = settingsRepo.update { it.copy(darkMode = on) }
+    suspend fun setDarkMode(on: Boolean?) = settingsRepo.setDarkMode(on)
 
     fun logout(onDone: () -> Unit) {
         if (loggingOut) return
