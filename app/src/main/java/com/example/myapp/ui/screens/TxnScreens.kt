@@ -2,6 +2,15 @@
 
 package com.example.myapp.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,6 +114,21 @@ fun AddTxnScreen(initial: TxType) {
     var showDatePicker by remember { mutableStateOf(false) }
 
     val imeOpen = WindowInsets.isImeVisible
+    val focus = LocalFocusManager.current
+    // Bàn phím số chỉ hiện khi bấm vào ô số tiền
+    var padOpen by rememberSaveable { mutableStateOf(false) }
+    val showPad = padOpen && !imeOpen
+    BackHandler(enabled = showPad) { padOpen = false }
+    // Bấm chỗ khác thì đóng bàn phím số. Chỉ quan sát, không giành lượt bấm của nút hay ô nhập;
+    // cuộn danh sách thì không tính là bấm.
+    val closePadOnTap = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (waitForUpOrCancellation(PointerEventPass.Initial) != null) padOpen = false
+        }
+    }
+    // Bấm vào khoảng trống thì đóng luôn cả bàn phím chữ
+    val clearOnBlankTap = Modifier.pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
     val amountColor = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.income; TxType.TRANSFER -> c.text }
 
     val config = LocalConfiguration.current
@@ -123,6 +147,11 @@ fun AddTxnScreen(initial: TxType) {
                 vm.amountError != null,
                 if (vm.amount.isEmpty()) c.textMuted else amountColor,
                 big = !(twoPane && shortScreen),
+                focused = showPad,
+                onClick = {
+                    focus.clearFocus()
+                    padOpen = true
+                },
             )
             vm.amountError?.let { Text(it, style = AppType.caption, color = c.expense) }
         }
@@ -202,7 +231,7 @@ fun AddTxnScreen(initial: TxType) {
             // để ô số tiền luôn còn chỗ hiển thị.
             Row(Modifier.weight(1f)) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f).then(closePadOnTap).then(clearOnBlankTap).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
                         formBlock()
                     }
@@ -211,18 +240,18 @@ fun AddTxnScreen(initial: TxType) {
                 if (!typingOnShort) Column(Modifier.width(if (shortScreen) 340.dp else 400.dp).fillMaxHeight()) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 4.dp)) { amountBlock() }
                     if (!shortScreen) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
-                    if (!imeOpen) NumberPad(keyHeight = when { config.screenHeightDp < 400 -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
+                    if (showPad) NumberPad(keyHeight = when { config.screenHeightDp < 400 -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
                 }
             }
         } else {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f).then(closePadOnTap).then(clearOnBlankTap).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
                 amountBlock()
                 formBlock()
             }
             AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
-            // Bàn phím số riêng cho ô số tiền; ẩn khi bàn phím hệ thống đang mở (nhập ghi chú).
-            if (!imeOpen) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
+            // Bàn phím số riêng cho ô số tiền; không hiện cùng lúc với bàn phím hệ thống (nhập ghi chú).
+            if (showPad) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
         }
     }
     if (showDatePicker) {
