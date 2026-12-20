@@ -17,9 +17,7 @@ sealed interface Route {
     data object Forgot : Route
     data object Main : Route
     data class AddTxn(val type: TxType = TxType.EXPENSE) : Route
-    data object Scan : Route
-    data object ConfirmOcr : Route
-    data object Plan : Route
+    data class Plan(val showGoals: Boolean = false) : Route
     data object Wallets : Route
     data class WalletDetail(val id: String, val openSettings: Boolean = false) : Route
     /** Nạp tiền vào ví [id] từ ví khác ([incoming] = true) hoặc chuyển từ ví [id] sang ví khác. */
@@ -57,15 +55,6 @@ class NavViewModel : ViewModel() {
         stack.clear()
         stack.add(NavEntry(r))
         tab = 0
-    }
-
-    /** Đóng các màn của luồng quét hóa đơn sau khi lưu, rồi mở tab Giao dịch. */
-    fun finishScan() {
-        val closing = stack.filter { it.route == Route.Scan || it.route == Route.ConfirmOcr || it.route is Route.AddTxn }
-        closing.forEach { it.viewModelStore.clear() }
-        stack.removeAll(closing)
-        if (stack.isEmpty()) stack.add(NavEntry(Route.Main))
-        tab = 2
     }
 
     override fun onCleared() = stack.forEach { it.viewModelStore.clear() }
