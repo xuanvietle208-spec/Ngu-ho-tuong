@@ -10,6 +10,27 @@ import com.example.myapp.data.TxType
 import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceDate
 
+// Chụp giá trị lúc nhấn Lưu. Trong khi chờ Room, lịch lặp có thể đã trừ tiền từ ví.
+internal suspend fun FinanceRepository.saveTransaction(
+    title: String,
+    amount: Long,
+    type: TxType,
+    categoryId: String,
+    walletId: String,
+    toWalletId: String? = null,
+    day: Int = FinanceDate.today(),
+    recurring: Boolean = false,
+): Boolean {
+    var saved = false
+    updateAndAwait { current ->
+        val source = current.wallets.firstOrNull { it.id == walletId } ?: return@updateAndAwait current
+        if (type != TxType.INCOME && source.balance < amount) return@updateAndAwait current
+        saved = true
+        current.addTxn(title, amount, type, categoryId, walletId, toWalletId, day, recurring)
+    }
+    return saved
+}
+
 class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) : ViewModel() {
     val data = finance.data
     var type by mutableStateOf(initial)
@@ -73,7 +94,7 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
     fun onAmount(value: String) { amount = digits(value) }
 
     /** Trả về true nếu đã lưu. */
-    fun save(): Boolean {
+    suspend fun save(): Boolean {
         tried = true
         if (amountError != null || walletError != null || dateError != null) return false
 
@@ -92,19 +113,16 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
             currentData.category(category).name
         }
 
-        finance.update { data ->
-            data.addTxn(
-                title = title,
-                amount = amountValue,
-                type = type,
-                categoryId = category,
-                walletId = walletId,
-                toWalletId = if (transfer) toWalletId else null,
-                day = day,
-                recurring = recurring
-            )
-        }
-        return true
+        return finance.saveTransaction(
+            title = title,
+            amount = amountValue,
+            type = type,
+            categoryId = category,
+            walletId = walletId,
+            toWalletId = if (transfer) toWalletId else null,
+            day = day,
+            recurring = recurring
+        )
     }
 }
 
@@ -154,7 +172,7 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
 
     fun onAmount(value: String) { amount = digits(value) }
 
-    fun save(): Boolean {
+    suspend fun save(): Boolean {
         tried = true
         if (storeError != null || amountError != null || dateError != null) {
             return false
@@ -162,7 +180,6 @@ class ConfirmOcrViewModel(private val finance: FinanceRepository) : ViewModel() 
         if (expenseCategories.none { it.id == categoryId }) {
             return false
         }
-        finance.update { it.addTxn(store, amountValue, TxType.EXPENSE, categoryId, walletId, day = day) }
-        return true
+        return finance.saveTransaction(store, amountValue, TxType.EXPENSE, categoryId, walletId, day = day)
     }
 }

@@ -107,6 +107,13 @@ fun AddTxnScreen(initial: TxType) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { AddTxnViewModel(finance, initial) }
+    val writes = financeWrites()
+    val save = {
+        val entry = nav.current
+        writes.submit {
+            if (vm.save() && nav.current === entry) nav.pop()
+        }
+    }
     val data by vm.data.collectAsStateWithLifecycle()
     val t = vm.type
     val today = rememberToday()
@@ -245,11 +252,11 @@ fun AddTxnScreen(initial: TxType) {
                         Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
                         formBlock()
                     }
-                    if (shortScreen && !typingOnShort) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).then(closeKeyboardsOnTap))
+                    if (shortScreen && !typingOnShort) AppButton("Lưu giao dịch", save, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).then(closeKeyboardsOnTap))
                 }
                 if (!typingOnShort) Column(Modifier.width(if (shortScreen) 340.dp else 400.dp).fillMaxHeight()) {
                     Column(Modifier.weight(1f).then(closeKeyboardsOnTap).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 4.dp)) { amountBlock() }
-                    if (!shortScreen) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
+                    if (!shortScreen) AppButton("Lưu giao dịch", save, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
                     if (showPad) NumberPad(keyHeight = when { config.screenHeightDp < 400 -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
                 }
             }
@@ -259,7 +266,7 @@ fun AddTxnScreen(initial: TxType) {
                 amountBlock()
                 formBlock()
             }
-            AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
+            AppButton("Lưu giao dịch", save, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
             // Bàn phím số riêng cho ô số tiền; không hiện cùng lúc với bàn phím hệ thống (nhập ghi chú).
             if (showPad) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
         }
@@ -345,6 +352,7 @@ fun ConfirmOcrScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { ConfirmOcrViewModel(finance) }
+    val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
     var showDatePicker by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.bg)) {
@@ -390,7 +398,7 @@ fun ConfirmOcrScreen() {
             }
         }
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppButton("Lưu giao dịch", { if (vm.save()) nav.finishScan() })
+            AppButton("Lưu giao dịch", { writes.submit { if (vm.save()) nav.finishScan() } })
             AppButton("Chụp lại", { nav.pop() }, style = BtnStyle.Secondary)
         }
     }

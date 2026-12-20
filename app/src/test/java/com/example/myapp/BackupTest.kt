@@ -255,7 +255,7 @@ private class BackupFakeFinance(initial: FinanceData = sample) : FinanceReposito
     var updates = 0
     var awaitedUpdates = 0
 
-    override fun update(change: (FinanceData) -> FinanceData) {
+    fun update(change: (FinanceData) -> FinanceData) {
         updates++
         data.update(change)
     }

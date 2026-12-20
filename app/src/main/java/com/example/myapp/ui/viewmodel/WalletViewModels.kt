@@ -38,18 +38,18 @@ class WalletDetailViewModel(private val finance: FinanceRepository, val id: Stri
 
     fun startRename(current: String) { newName = current; sheet = false; renaming = true }
 
-    fun saveRename() {
+    suspend fun saveRename() {
         if (newName.isBlank()) return
-        finance.update { it.renameWallet(id, newName.trim()) }
+        finance.updateAndAwait { it.renameWallet(id, newName.trim()) }
         renaming = false
     }
 
     fun canDelete(d: FinanceData) = d.canDeleteWallet(id)
 
     /** Trả về true nếu đã xóa. */
-    fun delete(): Boolean {
+    suspend fun delete(): Boolean {
         if (!canDelete(data.value)) return false
-        finance.update { it.deleteWallet(id) }
+        finance.updateAndAwait { it.deleteWallet(id) }
         if (data.value.wallets.any { it.id == id }) return false
         deleting = false
         return true
@@ -83,14 +83,13 @@ class WalletMoveViewModel(private val finance: FinanceRepository, val id: String
         }.coerceAtMost(999_999_999_999L)
     }
 
-    fun save(): Boolean {
+    suspend fun save(): Boolean {
         val other = otherId ?: return false
         val d = data.value
         if (amount <= 0 || error(d) != null) return false
         val from = if (incoming) other else id
         val to = if (incoming) id else other
-        finance.update { it.addTxn("Chuyển sang ${d.walletName(to)}", amount, TxType.TRANSFER, "transfer", from, to) }
-        return true
+        return finance.saveTransaction("Chuyển sang ${d.walletName(to)}", amount, TxType.TRANSFER, "transfer", from, to)
     }
 }
 
@@ -108,10 +107,10 @@ class AddWalletViewModel(private val finance: FinanceRepository) : ViewModel() {
     fun onBalanceText(value: String) { balance = digits(value).toLongOrNull() ?: 0L }
     fun setFromSlider(v: Long) { balance = v }
 
-    fun save(): Boolean {
+    suspend fun save(): Boolean {
         tried = true
         if (name.isBlank()) return false
-        finance.update { it.addWallet(name.trim(), balance, kind) }
+        finance.updateAndAwait { it.addWallet(name.trim(), balance, kind) }
         return true
     }
 }

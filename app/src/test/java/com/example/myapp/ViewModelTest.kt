@@ -9,11 +9,15 @@ import com.example.myapp.data.Wallet
 import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
+import com.example.myapp.ui.viewmodel.AppViewModel
+import com.example.myapp.ui.viewmodel.FinanceWriteViewModel
+import com.example.myapp.data.SettingsRepository
 import com.example.myapp.ui.viewmodel.TransactionsViewModel
 import com.example.myapp.ui.viewmodel.WalletDetailViewModel
 import com.example.myapp.ui.viewmodel.LoginViewModel
 import com.example.myapp.ui.viewmodel.RegisterViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -47,9 +51,9 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.runCurrent
 
-private class FakeFinance : FinanceRepository {
+private open class FakeFinance : FinanceRepository {
     override val data = MutableStateFlow(SampleData)
-    override fun update(change: (FinanceData) -> FinanceData) = data.update(change)
+    override suspend fun updateAndAwait(change: (FinanceData) -> FinanceData) = data.update(change)
     override suspend fun openUser(session: Session) = Unit
     override suspend fun closeUser() = Unit
 }
@@ -146,7 +150,62 @@ class ViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 
-    @Test fun walletDeletionRechecksBalanceBeforeConfirming() {
+    @Test fun failedTransactionKeepsFormAndRetrySavesExactlyOnce() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = object : FakeFinance() {
+            var attempts = 0
+            override suspend fun updateAndAwait(change: (FinanceData) -> FinanceData) {
+                attempts++
+                gate.await()
+                if (attempts == 1) throw java.io.IOException("đầy bộ nhớ")
+                super.updateAndAwait(change)
+            }
+        }
+        repo.data.value = com.example.myapp.data.createInitialData()
+        val form = AddTxnViewModel(repo, TxType.INCOME)
+        val writes = FinanceWriteViewModel()
+        form.onAmount("100000")
+        form.note = "Lương"
+        var closed = false
+        fun submit() = writes.submit { if (form.save()) closed = true }
+        submit()
+        submit()
+        assertTrue(writes.saving)
+        assertEquals(1, repo.attempts)
+        assertFalse(closed)
+        gate.complete(Unit)
+        assertFalse(writes.saving)
+        assertTrue(writes.error != null)
+        assertFalse(closed)
+        assertEquals("100000", form.amount)
+        assertEquals("Lương", form.note)
+        assertEquals(0L, repo.data.value.totalBalance)
+        writes.dismissError()
+        submit()
+        assertTrue(closed)
+        assertNull(writes.error)
+        assertEquals(100_000L, repo.data.value.totalBalance)
+        assertEquals("Lương", repo.data.value.txns.single().title)
+    }
+
+    @Test fun startupDoesNotShowEmptyAccountWhenDatabaseCannotOpen() {
+        val auth = FakeAuth().apply { session.value = Session("uid", "An", "an@example.com") }
+        val repo = object : FakeFinance() {
+            var failOpen = true
+            override suspend fun openUser(session: Session) {
+                if (failOpen) throw IllegalStateException("Migration failed")
+            }
+        }
+        val vm = AppViewModel(auth, repo, SettingsRepository())
+        assertFalse(vm.ready)
+        assertTrue(vm.openFailed)
+        repo.failOpen = false
+        vm.retryOpen()
+        assertTrue(vm.ready)
+        assertFalse(vm.openFailed)
+    }
+
+    @Test fun walletDeletionRechecksBalanceBeforeConfirming() = runTest {
         val repo = FakeFinance()
         repo.data.value = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 80_000, "cash")))
             .addGoal("Du lịch", 200_000)
@@ -155,14 +214,14 @@ class ViewModelTest {
         vm.deleting = true
         assertTrue(vm.canDelete(repo.data.value))
 
-        repo.update { it.withdrawGoal(0, "cash", 80_000) }
+        repo.updateAndAwait { it.withdrawGoal(0, "cash", 80_000) }
         val changed = repo.data.value
         assertFalse(vm.canDelete(changed))
         assertFalse(vm.delete())
         assertTrue(vm.deleting)
         assertEquals(changed, repo.data.value)
 
-        repo.update { it.deposit(0, "cash", 80_000) }
+        repo.updateAndAwait { it.deposit(0, "cash", 80_000) }
         assertTrue(vm.delete())
         assertFalse(vm.deleting)
         assertFalse(vm.canDelete(repo.data.value))
@@ -170,7 +229,7 @@ class ViewModelTest {
         assertEquals(80_000L, repo.data.value.totalAssets)
     }
 
-    @Test fun cancellingKeepsIncomeAndConfirmingAllowsNegativeBalanceAndStopsRepeat() {
+    @Test fun cancellingKeepsIncomeAndConfirmingAllowsNegativeBalanceAndStopsRepeat() = runTest {
         val repo = FakeFinance()
         val initial = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 0, "cash")))
             .addTxn("Lương", 100_000, TxType.INCOME, "salary", "cash", recurring = true)
@@ -192,7 +251,7 @@ class ViewModelTest {
         assertEquals(listOf(initial.txns.first()), repo.data.value.txns)
     }
 
-    @Test fun staleConfirmationCannotSilentlyOverdrawTheWallet() {
+    @Test fun staleConfirmationCannotSilentlyOverdrawTheWallet() = runTest {
         val repo = FakeFinance()
         val initial = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 0, "cash")))
             .addTxn("Lương", 100_000, TxType.INCOME, "salary", "cash")
@@ -201,7 +260,7 @@ class ViewModelTest {
         vm.requestDelete(initial.txns.single())
         val shown = initial.previewDeletion(vm.deleteId!!)!!
         assertNull(shown.deficitWallet)
-        repo.update { it.addTxn("Đi lại", 30_000, TxType.EXPENSE, "transport", "cash") }
+        repo.updateAndAwait { it.addTxn("Đi lại", 30_000, TxType.EXPENSE, "transport", "cash") }
         vm.confirmDelete(shown)
         assertEquals(70_000L, repo.data.value.totalBalance)
         val updated = repo.data.value.previewDeletion(vm.deleteId!!)!!
@@ -210,7 +269,7 @@ class ViewModelTest {
         assertEquals(-30_000L, repo.data.value.totalBalance)
     }
 
-    @Test fun recurringSwitchCreatesScheduleAndCanBeStopped() {
+    @Test fun recurringSwitchCreatesScheduleAndCanBeStopped() = runTest {
         val repo = FakeFinance()
         val vm = AddTxnViewModel(repo, TxType.INCOME)
         vm.recurring = true
@@ -225,7 +284,7 @@ class ViewModelTest {
         assertEquals(scheduled.id, repo.data.value.txns.first().id)
     }
 
-    @Test fun addTxnRejectsEmptyAmount() {
+    @Test fun addTxnRejectsEmptyAmount() = runTest {
         val repo = FakeFinance()
         val vm = AddTxnViewModel(repo, TxType.EXPENSE)
         assertFalse(vm.save())
@@ -233,7 +292,7 @@ class ViewModelTest {
         assertEquals(SampleData, repo.data.value)
     }
 
-    @Test fun addTxnSavesThroughRepository() {
+    @Test fun addTxnSavesThroughRepository() = runTest {
         val repo = FakeFinance()
         val vm = AddTxnViewModel(repo, TxType.EXPENSE)
         vm.onAmount("45.000đ")
@@ -270,7 +329,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectExpenseWhenBalanceInsufficient() {
+    fun rejectExpenseWhenBalanceInsufficient() = runTest {
         val repo = FakeFinance()
         val vm = AddTxnViewModel(repo, TxType.EXPENSE)
 
@@ -283,7 +342,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectTransferToSameWallet() {
+    fun rejectTransferToSameWallet() = runTest {
         val repo = FakeFinance()
         val vm = AddTxnViewModel(repo, TxType.TRANSFER)
 
@@ -296,7 +355,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectTransferToMissingWallet() {
+    fun rejectTransferToMissingWallet() = runTest {
         val repo = FakeFinance()
         val vm = AddTxnViewModel(repo, TxType.TRANSFER)
 
@@ -321,7 +380,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun newAccountCanReceiveIncome() {
+    fun newAccountCanReceiveIncome() = runTest {
         val repo = FakeFinance()
 
         repo.data.value =
@@ -446,7 +505,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun addBudgetThroughViewModel() {
+    fun addBudgetThroughViewModel() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -465,7 +524,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectInvalidBudgetLimit() {
+    fun rejectInvalidBudgetLimit() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -482,7 +541,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun editBudgetThroughViewModel() {
+    fun editBudgetThroughViewModel() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -527,7 +586,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun confirmDeleteBudgetKeepsTransactions() {
+    fun confirmDeleteBudgetKeepsTransactions() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -558,7 +617,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun createGoalThroughViewModel() {
+    fun createGoalThroughViewModel() = runTest {
         val repo = FakeFinance()
 
         repo.data.value =
@@ -583,7 +642,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectInvalidGoalForm() {
+    fun rejectInvalidGoalForm() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -621,7 +680,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun createAndDepositThroughViewModel() {
+    fun createAndDepositThroughViewModel() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -649,7 +708,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun depositFailureKeepsDialogOpen() {
+    fun depositFailureKeepsDialogOpen() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -669,7 +728,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun withdrawThroughViewModel() {
+    fun withdrawThroughViewModel() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -713,7 +772,7 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectDeletingFundedGoalThroughViewModel() {
+    fun rejectDeletingFundedGoalThroughViewModel() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
@@ -727,11 +786,11 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectDeletingChangedGoal() {
+    fun rejectDeletingChangedGoal() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo)
 
-        repo.update {
+        repo.updateAndAwait {
             it.addGoal("Mua xe", 20_000_000)
         }
 
@@ -741,7 +800,7 @@ class ViewModelTest {
             repo.data.value.goals[index]
         )
 
-        repo.update {
+        repo.updateAndAwait {
             it.deposit(index, "cash", 100_000)
         }
 
@@ -1243,7 +1302,7 @@ class ViewModelTest {
         )
     }
 
-    @Test fun addTxnUsesSelectedDate() {
+    @Test fun addTxnUsesSelectedDate() = runTest {
         val repo = FakeFinance()
         val vm = AddTxnViewModel(repo, TxType.EXPENSE)
         vm.onAmount("50000")
@@ -1252,7 +1311,7 @@ class ViewModelTest {
         assertEquals(20261201, repo.data.value.txns.first().day)
     }
 
-    @Test fun transactionsViewModelUpdateDayUpdatesRepoAndClearsState() {
+    @Test fun transactionsViewModelUpdateDayUpdatesRepoAndClearsState() = runTest {
         val repo = FakeFinance()
         val vm = com.example.myapp.ui.viewmodel.TransactionsViewModel(repo)
         val target = repo.data.value.txns.first()

@@ -92,7 +92,7 @@ class PlanViewModel(
     }
 
     // Lưu ngân sách
-    fun saveBudget(): Boolean {
+    suspend fun saveBudget(): Boolean {
 
         if (!budgetDialogOpen) return false
 
@@ -128,7 +128,7 @@ class PlanViewModel(
 
         return try {
 
-            finance.update { current ->
+            finance.updateAndAwait { current ->
 
                 if (editing == null) {
 
@@ -169,10 +169,10 @@ class PlanViewModel(
     }
 
     // Xác nhận xóa
-    fun confirmDeleteBudget() {
+    suspend fun confirmDeleteBudget() {
         val budget = deletingBudget ?: return
 
-        finance.update {
+        finance.updateAndAwait {
             it.deleteBudget(budget.category.id)
         }
 
@@ -229,7 +229,7 @@ class PlanViewModel(
     }
 
     // Lưu mục tiêu
-    fun saveGoal(): Boolean {
+    suspend fun saveGoal(): Boolean {
 
         if (!goalDialogOpen) return false
 
@@ -271,7 +271,7 @@ class PlanViewModel(
 
         return try {
 
-            finance.update { current ->
+            finance.updateAndAwait { current ->
                 current.addGoal(
                     name = name,
                     target = target
@@ -369,7 +369,7 @@ class PlanViewModel(
     }
 
     // Xác nhận nạp tiền
-    fun saveDeposit(): Boolean {
+    suspend fun saveDeposit(): Boolean {
         val index = depositIndex ?: return false
 
         if (depositWalletId.isBlank()) {
@@ -404,7 +404,7 @@ class PlanViewModel(
         val expectedGoal = selectedGoal ?: return false
 
         return try {
-            finance.update { current ->
+            finance.updateAndAwait { current ->
                 require(
                     current.goals.getOrNull(index) === expectedGoal
                 ) {
@@ -452,12 +452,12 @@ class PlanViewModel(
         deleteGoalError = null
     }
 
-    fun confirmDeleteGoal(): Boolean {
+    suspend fun confirmDeleteGoal(): Boolean {
         val goal = deletingGoal ?: return false
 
         return try {
 
-            finance.update { current ->
+            finance.updateAndAwait { current ->
 
                 val index = current.goals.indexOfFirst {
                     it === goal
@@ -531,17 +531,16 @@ class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() 
         selectedIconKey = key
     }
 
-    fun saveCategory() {
-        runCatching {
+    suspend fun saveCategory() {
+        try {
             val editing = editingCategory
-            finance.update {
+            finance.updateAndAwait {
                 if (editing == null) it.addCategory(categoryName, type, selectedIconKey)
                 else it.updateCategory(editing.id, categoryName, selectedIconKey, editing.colorHex)
             }
-        }.onSuccess {
             closeDialog()
-        }.onFailure {
-            dialogError = it.message ?: "Không thể lưu danh mục"
+        } catch (e: IllegalArgumentException) {
+            dialogError = e.message ?: "Không thể lưu danh mục"
         }
     }
 
@@ -555,14 +554,13 @@ class CategoriesViewModel(private val finance: FinanceRepository) : ViewModel() 
         deleteError = null
     }
 
-    fun confirmDelete() {
+    suspend fun confirmDelete() {
         val target = deletingCategory ?: return
-        runCatching {
-            finance.update { it.deleteCategory(target.id) }
-        }.onSuccess {
+        try {
+            finance.updateAndAwait { it.deleteCategory(target.id) }
             cancelDelete()
-        }.onFailure {
-            deleteError = it.message ?: "Không thể xóa danh mục"
+        } catch (e: IllegalArgumentException) {
+            deleteError = e.message ?: "Không thể xóa danh mục"
         }
     }
 }

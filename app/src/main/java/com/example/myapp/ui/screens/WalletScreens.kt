@@ -208,6 +208,7 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { WalletDetailViewModel(finance, id, openSettings) }
+    val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
     val index = data.wallets.indexOfFirst { it.id == id }
     if (index < 0) {
@@ -279,7 +280,7 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
             onDismissRequest = { vm.renaming = false },
             title = { Text("Đổi tên ví") },
             text = { AppField("Tên ví", vm.newName, { vm.newName = it }) },
-            confirmButton = { TextButton({ vm.saveRename() }) { Text("Lưu") } },
+            confirmButton = { TextButton({ writes.submit { vm.saveRename() } }) { Text("Lưu") } },
             dismissButton = { TextButton({ vm.renaming = false }) { Text("Hủy") } },
         )
     }
@@ -309,7 +310,7 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
                 }
             },
             confirmButton = {
-                if (can) TextButton({ if (vm.delete()) nav.pop() }) { Text("Xóa", color = c.expense) }
+                if (can) TextButton({ writes.submit { vm.delete() } }) { Text("Xóa", color = c.expense) }
                 else TextButton({ vm.deleting = false }) { Text("Đã hiểu") }
             },
             dismissButton = { if (can) TextButton({ vm.deleting = false }) { Text("Hủy") } },
@@ -348,6 +349,7 @@ fun WalletMoveScreen(id: String, incoming: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { WalletMoveViewModel(finance, id, incoming) }
+    val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
     val index = data.wallets.indexOfFirst { it.id == id }
     val w = data.wallets.getOrNull(index) ?: return
@@ -376,7 +378,7 @@ fun WalletMoveScreen(id: String, incoming: Boolean) {
             if (error != null && (vm.amount > 0 || others.isEmpty())) Text(error, style = AppType.caption, color = c.expense)
         }
         AppButton(
-            "Tiếp tục", { if (vm.save()) nav.pop() },
+            "Tiếp tục", { writes.submit { if (vm.save()) nav.pop() } },
             Modifier.padding(16.dp), enabled = vm.amount > 0 && error == null,
         )
         NumberPad(onKey = vm::key)
@@ -409,6 +411,7 @@ fun AddWalletScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { AddWalletViewModel(finance) }
+    val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
     val preview = Wallet("new", vm.name, vm.balance, vm.kind)
     Column(Modifier.fillMaxSize().background(c.bg)) {
@@ -433,6 +436,6 @@ fun AddWalletScreen() {
             )
             AmountSlider(vm.balance, 50_000_000L) { vm.setFromSlider(it) }
         }
-        AppButton("Tạo ví", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
+        AppButton("Tạo ví", { writes.submit { if (vm.save()) nav.pop() } }, Modifier.padding(16.dp))
     }
 }

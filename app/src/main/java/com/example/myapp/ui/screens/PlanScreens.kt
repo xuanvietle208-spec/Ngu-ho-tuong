@@ -79,6 +79,7 @@ fun PlanScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { PlanViewModel(finance) }
+    val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()
     val monthData = remember(data, today) {
@@ -328,7 +329,7 @@ fun PlanScreen() {
 
             confirmButton = {
                 TextButton(
-                    onClick = { vm.saveBudget() },
+                    onClick = { writes.submit { vm.saveBudget() } },
                     enabled = editing != null || free.isNotEmpty()
                 ) {
                     Text("Lưu")
@@ -361,7 +362,7 @@ fun PlanScreen() {
             },
             confirmButton = {
                 TextButton(
-                    onClick = vm::confirmDeleteBudget
+                    onClick = { writes.submit { vm.confirmDeleteBudget() } }
                 ) {
                     Text(
                         "Xóa",
@@ -407,7 +408,7 @@ fun PlanScreen() {
             },
             confirmButton = {
                 TextButton(
-                    onClick = { vm.confirmDeleteGoal() }
+                    onClick = { writes.submit { vm.confirmDeleteGoal() } }
                 ) {
                     Text(
                         "Xóa",
@@ -459,7 +460,7 @@ fun PlanScreen() {
             },
             confirmButton = {
                 TextButton(
-                    onClick = { vm.saveGoal() }
+                    onClick = { writes.submit { vm.saveGoal() } }
                 ) {
                     Text("Tạo")
                 }
@@ -548,7 +549,7 @@ fun PlanScreen() {
                 },
                 confirmButton = {
                     TextButton(
-                        onClick = { vm.saveDeposit() },
+                        onClick = { writes.submit { vm.saveDeposit() } },
                         enabled = selectedWallet != null
                     ) {
                         Text(
@@ -574,6 +575,7 @@ fun CategoriesScreen() {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { CategoriesViewModel(finance) }
+    val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()
     val monthData = remember(data, today) { data.forMonth(today) }
@@ -662,7 +664,7 @@ fun CategoriesScreen() {
                 }
             },
             confirmButton = {
-                TextButton(onClick = vm::saveCategory) { Text("Lưu") }
+                TextButton(onClick = { writes.submit { vm.saveCategory() } }) { Text("Lưu") }
             },
             dismissButton = {
                 TextButton(onClick = vm::closeDialog) { Text("Hủy") }
@@ -682,7 +684,7 @@ fun CategoriesScreen() {
                 }
             },
             confirmButton = {
-                TextButton(onClick = vm::confirmDelete) { Text("Xóa", color = c.expense) }
+                TextButton(onClick = { writes.submit { vm.confirmDelete() } }) { Text("Xóa", color = c.expense) }
             },
             dismissButton = {
                 TextButton(onClick = vm::cancelDelete) { Text("Hủy") }
