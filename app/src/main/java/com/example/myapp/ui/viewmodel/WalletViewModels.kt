@@ -26,14 +26,19 @@ class WalletDetailViewModel(private val finance: FinanceRepository, val id: Stri
 
     fun txns(d: FinanceData): List<Txn> = d.recentFirst.filter { it.walletId == id || it.toWalletId == id }
 
-    /** Tiền vào ví: khoản thu và tiền chuyển đến. */
-    fun moneyIn(d: FinanceData) = txns(d).sumOf {
-        if (it.type == TxType.INCOME || (it.type == TxType.TRANSFER && it.toWalletId == id)) it.amount else 0L
-    }
+    data class Month(val incoming: Long, val outgoing: Long, val count: Int)
 
-    /** Tiền ra khỏi ví: khoản chi và tiền chuyển đi. */
-    fun moneyOut(d: FinanceData) = txns(d).sumOf {
-        if (it.type == TxType.EXPENSE || (it.type == TxType.TRANSFER && it.walletId == id)) it.amount else 0L
+    fun month(data: FinanceData, today: Int): Month {
+        var incoming = 0L
+        var outgoing = 0L
+        var count = 0
+        for (t in data.txns) {
+            if (t.day / 100 != today / 100 || (t.walletId != id && t.toWalletId != id)) continue
+            count++
+            if (t.type == TxType.INCOME || t.toWalletId == id) incoming += t.amount
+            else outgoing += t.amount
+        }
+        return Month(incoming, outgoing, count)
     }
 
     fun startRename(current: String) { newName = current; sheet = false; renaming = true }
@@ -66,21 +71,28 @@ class WalletMoveViewModel(private val finance: FinanceRepository, val id: String
     fun sourceId() = if (incoming) otherId else id
     fun max(d: FinanceData) = d.wallets.firstOrNull { it.id == sourceId() }?.balance?.coerceAtLeast(0L) ?: 0L
 
+    private var tooLong by mutableStateOf(false)
+
     fun error(d: FinanceData) = when {
+        tooLong -> AMOUNT_LIMIT_MESSAGE
         otherId == null -> "Cần ít nhất hai ví để chuyển tiền"
         amount > max(d) -> "Vượt số dư ví nguồn (${max(d).vnd()})"
         else -> null
     }
 
-    fun setFromSlider(v: Long) { amount = v }
+    fun setFromSlider(v: Long) {
+        tooLong = v > MAX_AMOUNT
+        if (!tooLong) amount = v
+    }
 
     /** Phím của bàn phím số: "0".."9", "000" hoặc "⌫". */
     fun key(k: String) {
-        amount = when (k) {
+        val next = when (k) {
             "⌫" -> amount / 10
             "000" -> if (amount == 0L) 0L else amount * 1000
             else -> amount * 10 + k.toLong()
-        }.coerceAtMost(999_999_999_999L)
+        }
+        setFromSlider(next)
     }
 
     suspend fun save(): Boolean {
@@ -104,12 +116,20 @@ class AddWalletViewModel(private val finance: FinanceRepository) : ViewModel() {
 
     val nameError get() = if (tried && name.isBlank()) "Vui lòng nhập tên ví" else null
 
-    fun onBalanceText(value: String) { balance = digits(value).toLongOrNull() ?: 0L }
-    fun setFromSlider(v: Long) { balance = v }
+    var balanceError by mutableStateOf<String?>(null)
+        private set
+
+    fun onBalanceText(value: String) {
+        val input = digits(value)
+        balanceError = if (input.length > 12) AMOUNT_LIMIT_MESSAGE else null
+        if (balanceError == null) balance = input.toLongOrNull() ?: 0L
+    }
+
+    fun setFromSlider(v: Long) { balanceError = null; balance = v }
 
     suspend fun save(): Boolean {
         tried = true
-        if (name.isBlank()) return false
+        if (name.isBlank() || balanceError != null) return false
         finance.updateAndAwait { it.addWallet(name.trim(), balance, kind) }
         return true
     }

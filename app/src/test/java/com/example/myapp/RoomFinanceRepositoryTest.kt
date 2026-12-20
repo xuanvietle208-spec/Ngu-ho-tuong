@@ -1,6 +1,7 @@
 package com.example.myapp
 
 import com.example.myapp.data.RoomFinanceRepository
+import com.example.myapp.data.toDb
 import com.example.myapp.data.TxType
 import com.example.myapp.data.Txn
 import com.example.myapp.data.Wallet
@@ -61,6 +62,9 @@ private abstract class UnsupportedDao : DataDao() {
     override suspend fun clearMembers() = unsupported()
     override suspend fun clearExpenses() = unsupported()
     override suspend fun clearPaid() = unsupported()
+    override suspend fun firstPosition(): Int? = unsupported()
+    override suspend fun positionOf(id: Long): Int? = unsupported()
+    override suspend fun deleteTxn(id: Long): Int = unsupported()
     override suspend fun clearCategories() = unsupported()
 }
 
@@ -74,6 +78,8 @@ private class MemoryDao : UnsupportedDao() {
     var writes = 0
 
     override suspend fun load(): DbData = stored
+
+    override suspend fun saveChanges(before: FinanceData, after: FinanceData) = replaceAll(after.toDb())
 
     override suspend fun replaceAll(d: DbData) {
         entered.complete(Unit)

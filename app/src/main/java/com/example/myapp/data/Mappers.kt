@@ -14,6 +14,9 @@ import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.FinanceDate
 
 /** Chuyển đổi giữa model và bảng Room. */
+internal fun Txn.toRow(pos: Int) =
+    TxnEntity(id, pos, title, categoryId, walletId, toWalletId, amount, type.name, day, nextRepeatDay)
+
 fun FinanceData.toDb(): DbData {
     val members = mutableListOf<MemberEntity>()
     val expenses = mutableListOf<GroupExpenseEntity>()
@@ -28,7 +31,7 @@ fun FinanceData.toDb(): DbData {
     }
     return DbData(
         wallets = wallets.mapIndexed { i, w -> WalletEntity(w.id, i, w.name, w.balance, w.iconKey) },
-        txns = txns.mapIndexed { i, t -> TxnEntity(t.id, i, t.title, t.categoryId, t.walletId, t.toWalletId, t.amount, t.type.name, t.day, t.nextRepeatDay) },
+        txns = txns.mapIndexed { i, t -> t.toRow(i) },
         budgets = budgets.mapIndexed { i, b -> BudgetEntity(b.categoryId, i, b.limit) },
         goals = goals.mapIndexed { i, g -> GoalEntity(i, g.name, g.target, g.saved) },
         groups = groupRows, members = members, expenses = expenses, paid = paid,

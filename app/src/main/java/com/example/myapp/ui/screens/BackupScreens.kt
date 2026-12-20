@@ -153,7 +153,8 @@ fun BackupScreen() {
             title = { Text("Khôi phục dữ liệu?") },
             text = {
                 Text(
-                    "Toàn bộ ví, giao dịch, ngân sách, mục tiêu và danh mục trên máy sẽ bị thay bằng bản sao lưu lúc " +
+                    "Bản sao lưu gồm ${target.counts.wallets} ví, ${target.counts.txns} giao dịch và ${target.counts.goals} mục tiêu. " +
+                        "Toàn bộ ví, giao dịch, ngân sách, mục tiêu và danh mục trên máy sẽ bị thay bằng bản sao lưu lúc " +
                         "${backupTime(target.createdAtMillis)}. Những thay đổi sau thời điểm đó sẽ mất.",
                 )
             },

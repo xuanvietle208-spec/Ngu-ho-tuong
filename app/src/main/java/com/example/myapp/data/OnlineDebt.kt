@@ -8,7 +8,8 @@ data class Payment(
 
 data class DebtSummary(
     val balances: Map<String, Long>,
-    val plan: List<Transfer>
+    val plan: List<Transfer>,
+    val shares: Map<String, Long> = emptyMap()
 )
 
 // Sổ cái của nhóm online: các khoản chi còn hiệu lực và các khoản đã trả.
@@ -56,7 +57,8 @@ fun ExpenseBook.summary(
 ): DebtSummary? {
     val ledger = ledger(group) ?: return null
 
-    val balances = ledger.balances()
+    val shares = mutableMapOf<String, Long>()
+    val balances = ledger.calculateBalances(shares)
 
     val active = balances.filterValues {
         it != 0L
@@ -66,12 +68,13 @@ fun ExpenseBook.summary(
         shortestPlan(active)
 
     } else {
-        ledger.suggestions()
+        ledger.suggestions(balances)
     }
 
     return DebtSummary(
         balances,
-        plan
+        plan,
+        shares
     )
 }
 
@@ -169,10 +172,7 @@ fun ExpenseBook.canLeave(
 ): Boolean =
     group.isMember(uid) &&
             !group.isOwner(uid) &&
-            debt.balances[uid] == 0L &&
-            payments.none {
-                it.status in listOf("pending", "undo") && (it.transfer.from == uid || it.transfer.to == uid)
-            }
+            !group.deleting && isSettled(uid, debt.balances)
 
 // Chủ nhóm chỉ mời được người đã hết nợ và không còn yêu cầu thanh toán treo,
 // nếu không khoản nợ với người đó sẽ không thanh toán tiếp được trong app.
@@ -188,13 +188,21 @@ fun ExpenseBook.canRemove(
         return false
     }
 
-    val balances = ledger(group)?.balances() ?: return false
-
-    return (balances[target] ?: 0L) == 0L &&
-            payments.none {
-                it.status in listOf("pending", "undo") && (it.transfer.from == target || it.transfer.to == target)
-            }
+    return canExit(group, target)
 }
+
+internal fun ExpenseBook.canExit(group: SharedGroup, target: String): Boolean {
+    if (group.deleting || !group.isMember(target) || group.isOwner(target)) return false
+    if (uid != target && !group.isOwner(uid)) return false
+    val balances = ledger(group)?.balances() ?: return false
+    return isSettled(target, balances)
+}
+
+internal fun ExpenseBook.isSettled(target: String, balances: Map<String, Long>) =
+    balances[target] == 0L && payments.none {
+        (it.status == "pending" || it.status == "undo") &&
+            (it.transfer.from == target || it.transfer.to == target)
+    }
 
 fun DebtSummary.fits(t: Transfer): Boolean = t.amount > 0 && (balances[t.from] ?: 0L) <= -t.amount && (balances[t.to] ?: 0L) >= t.amount
 

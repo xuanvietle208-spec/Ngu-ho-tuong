@@ -50,7 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapp.R
@@ -182,6 +184,9 @@ fun PasswordRules(rules: List<Boolean>, modifier: Modifier = Modifier) {
 @Composable
 fun TermsCheck(checked: Boolean, onChange: (Boolean) -> Unit, error: Boolean, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
+    var policy by remember { mutableStateOf<Policy?>(null) }
+    policy?.let { PolicyDialog(it) { policy = null } }
+    val linkStyle = TextLinkStyles(SpanStyle(color = c.primary, fontWeight = FontWeight.SemiBold))
     val box = RoundedCornerShape(7.dp)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -198,9 +203,13 @@ fun TermsCheck(checked: Boolean, onChange: (Boolean) -> Unit, error: Boolean, mo
             Text(
                 buildAnnotatedString {
                     append("Tôi đồng ý với ")
-                    withStyle(SpanStyle(color = c.primary, fontWeight = FontWeight.SemiBold)) { append("Điều khoản sử dụng") }
+                    withLink(LinkAnnotation.Clickable("terms", linkStyle) { policy = Policy.TERMS }) {
+                        append(Policy.TERMS.title)
+                    }
                     append(" và ")
-                    withStyle(SpanStyle(color = c.primary, fontWeight = FontWeight.SemiBold)) { append("Chính sách quyền riêng tư") }
+                    withLink(LinkAnnotation.Clickable("privacy", linkStyle) { policy = Policy.PRIVACY }) {
+                        append(Policy.PRIVACY.title)
+                    }
                 },
                 style = AppType.body.copy(fontSize = 12.5.sp, lineHeight = 18.sp), color = c.textMuted, modifier = Modifier.weight(1f),
             )

@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
@@ -54,7 +54,7 @@ val WIDE_FORM_WIDTH = 1040.dp
 
 /** Từ 600dp (tablet, điện thoại nằm ngang) dùng thanh điều hướng dọc bên trái. */
 @Composable
-fun isWideScreen(): Boolean = LocalConfiguration.current.screenWidthDp >= 600
+fun isWideScreen(): Boolean = LocalWindowInfo.current.containerDpSize.width >= 600.dp
 
 @Composable
 private fun CenteredContent(maxWidth: Dp, content: @Composable () -> Unit) {
@@ -95,8 +95,8 @@ fun App(nav: NavViewModel, display: Settings) {
                             Route.Main -> MainScreen(display)
                             is Route.AddTxn -> AddTxnScreen(r.type)
                             is Route.Plan -> PlanScreen(r.showGoals)
-                            Route.Wallets -> WalletsScreen()
-                            is Route.WalletDetail -> WalletDetailScreen(r.id, r.openSettings)
+                            Route.Wallets -> WalletsScreen(display.hideBalance)
+                            is Route.WalletDetail -> WalletDetailScreen(r.id, r.openSettings, display.hideBalance)
                             is Route.WalletMove -> WalletMoveScreen(r.id, r.incoming)
                             Route.AddWallet -> AddWalletScreen()
                             Route.Categories -> CategoriesScreen()

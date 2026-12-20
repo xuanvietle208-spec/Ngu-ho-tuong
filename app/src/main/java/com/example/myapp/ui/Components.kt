@@ -257,7 +257,7 @@ fun AppIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Co
         modifier = Modifier.size(48.dp).then(if (filled) Modifier.clip(CircleShape).background(AppTheme.colors.card) else Modifier),
     ) {
         val key = brandKeyOf(icon)
-        if (key != null) BrandIcon(key, 26.dp, modifier = Modifier.semantics { contentDescription = desc })
+        if (key != null) BrandIcon(key, size = 26.dp, modifier = Modifier.semantics { contentDescription = desc })
         else Icon(icon, contentDescription = desc, tint = tint ?: AppTheme.colors.textMuted)
     }
 }
@@ -295,7 +295,7 @@ fun HeroStat(icon: ImageVector, label: String, value: String, modifier: Modifier
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             val key = brandKeyOf(icon)
-            if (key != null) BrandIcon(key, 20.dp) else Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
+            if (key != null) BrandIcon(key, size = 20.dp) else Icon(icon, null, tint = c.primary, modifier = Modifier.size(16.dp))
             Text(label, style = AppType.caption, color = c.textMuted, maxLines = 2)
         }
         Text(value, style = AppType.bodyBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -312,7 +312,7 @@ fun pastelFor(key: String): Pair<Color, Color> {
 /** Biểu tượng tròn (danh mục, tiện ích): dùng bộ icon bản C nếu có, nếu không thì icon Material trên nền pastel. */
 @Composable
 fun PastelBadge(icon: ImageVector, key: String, size: Dp = 40.dp) {
-    brandKeyOf(icon)?.let { IconTile(it, size); return }
+    brandKeyOf(icon)?.let { IconTile(it, size = size); return }
     val (bg, fg) = pastelFor(key)
     Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(if (size >= 48.dp) 24.dp else 20.dp))
@@ -380,7 +380,7 @@ fun toneColors(tone: Tone): Pair<Color, Color> {
 /** Vùng chứa icon tròn 40dp (leading của list item M3). */
 @Composable
 fun IconBadge(icon: ImageVector, tone: Tone = Tone.Primary, size: Dp = 40.dp) {
-    if (tone == Tone.Plain) brandKeyOf(icon)?.let { BrandIcon(it, 28.dp); return }
+    if (tone == Tone.Plain) brandKeyOf(icon)?.let { BrandIcon(it, size = 28.dp); return }
     val (bg, fg) = toneColors(tone)
     Box(Modifier.size(if (tone == Tone.Plain) 24.dp else size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(if (tone == Tone.Plain || size >= 48.dp) 24.dp else 22.dp))
@@ -457,7 +457,7 @@ fun toneFor(t: Txn): Tone = when {
 
 /** List item M3 3 phần cho một giao dịch: icon tròn, tiêu đề + dòng phụ, số tiền. */
 @Composable
-fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.categories, onClick: () -> Unit = {}) {
+fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.categories, hide: Boolean = false, onClick: () -> Unit = {}) {
     val c = AppTheme.colors
     val cat = categories.firstOrNull { it.id == t.categoryId } ?: Catalog.category(t.categoryId)
     fun walletName(id: String) = wallets.firstOrNull { it.id == id }?.name ?: "?"
@@ -486,7 +486,7 @@ fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.c
                     style = AppType.caption, color = if (waiting) c.expense else c.primary)
             }
         }
-        Text(amountText, style = AppType.bodyBold, color = amountColor)
+        Text(if (hide) "••••" else amountText, style = AppType.bodyBold, color = if (hide) c.textMuted else amountColor)
     }
 }
 
@@ -643,7 +643,7 @@ fun padInput(current: String, key: String): String = when (key) {
     "⌫" -> current.dropLast(1)
     "000" -> if (current.isEmpty()) "" else current + "000"
     else -> if (current.isEmpty() && key == "0") "" else current + key
-}.take(12)
+}
 
 /** Lưới danh mục 4 cột: hình tròn màu nhạt, đang chọn có vòng xanh bao ngoài và nhãn xanh. */
 @Composable
@@ -668,7 +668,7 @@ fun CategoryGrid(categories: List<Category>, selectedId: String, onSelect: (Stri
                                 .padding(5.dp).clip(CircleShape).background(if (brandKey != null) c.primaryDeep else bg),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (brandKey != null) BrandIcon(brandKey, 28.dp) else Icon(cat.icon, null, tint = fg, modifier = Modifier.size(24.dp))
+                            if (brandKey != null) BrandIcon(brandKey, size = 28.dp) else Icon(cat.icon, null, tint = fg, modifier = Modifier.size(24.dp))
                         }
                         Text(
                             cat.name, style = if (on) AppType.labelLarge else AppType.labelMedium, color = if (on) c.primary else c.text,

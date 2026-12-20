@@ -11,6 +11,8 @@ import com.example.myapp.data.Txn
 import com.example.myapp.data.Wallet
 import com.example.myapp.data.Member
 
+private val newestFirst = compareByDescending<Txn> { it.day }.thenByDescending { it.id }
+
 /** Danh mục và hằng số dùng chung. */
 object Catalog {
     const val ME = "m1"
@@ -114,15 +116,26 @@ data class FinanceData(
     val totalAssets: Long
         get() = totalBalance + totalSaved
 
-    val totalIncome: Long
-        get() = txns
-            .filter { it.type == TxType.INCOME }
-            .sumOf { it.amount }
+    // FinanceData là ảnh chụp bất biến. Mỗi lần đổi dữ liệu sẽ có bộ tổng mới.
+    private val totals by lazy {
+        var income = 0L
+        var expense = 0L
+        val byCategory = mutableMapOf<String, Long>()
+        for (t in txns) when (t.type) {
+            TxType.INCOME -> income += t.amount
+            TxType.EXPENSE -> {
+                expense += t.amount
+                byCategory[t.categoryId] = (byCategory[t.categoryId] ?: 0L) + t.amount
+            }
+            TxType.TRANSFER -> Unit
+        }
+        Totals(income, expense, byCategory)
+    }
 
-    val totalExpense: Long
-        get() = txns
-            .filter { it.type == TxType.EXPENSE }
-            .sumOf { it.amount }
+    private class Totals(val income: Long, val expense: Long, val byCategory: Map<String, Long>)
+
+    val totalIncome get() = totals.income
+    val totalExpense get() = totals.expense
 
     val netIncome: Long
         get() = totalIncome - totalExpense
@@ -133,7 +146,21 @@ data class FinanceData(
 
     val monthExpense: Long
         get() = totalExpense
-    val recentFirst: List<Txn> get() = txns.sortedWith(compareByDescending<Txn> { it.day }.thenByDescending { it.id })
+    val recentFirst: List<Txn> by lazy { txns.sortedWith(newestFirst) }
+
+    // Các thẻ xem trước chỉ cần 3–5 dòng, không sắp xếp toàn bộ lịch sử.
+    fun latest(limit: Int, type: TxType? = null): List<Txn> {
+        if (limit <= 0) return emptyList()
+        val top = ArrayList<Txn>(minOf(txns.size, limit))
+        for (t in txns) {
+            if (type != null && t.type != type) continue
+            if (top.size == limit && newestFirst.compare(t, top.last()) >= 0) continue
+            if (top.size == limit) top.removeAt(top.lastIndex)
+            val index = top.indexOfFirst { newestFirst.compare(t, it) < 0 }
+            top.add(if (index < 0) top.size else index, t)
+        }
+        return top
+    }
 
     fun category(id: String): Category =
         effectiveCategories.firstOrNull { it.id == id } ?: Catalog.category(id)
@@ -174,8 +201,7 @@ data class FinanceData(
     fun walletName(id: String) = wallets.firstOrNull { it.id == id }?.name ?: "?"
     fun group(id: String) = groups.firstOrNull { it.id == id }
 
-    fun spent(categoryId: String): Long =
-        txns.filter { it.type == TxType.EXPENSE && it.categoryId == categoryId }.sumOf { it.amount }
+    fun spent(categoryId: String): Long = totals.byCategory[categoryId] ?: 0L
 
     fun budgetStatuses(): List<BudgetStatus> =
         budgets.map { BudgetStatus(category(it.categoryId), it.limit, spent(it.categoryId)) }

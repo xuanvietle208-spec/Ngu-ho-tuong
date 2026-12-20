@@ -775,7 +775,7 @@ fun brandKeyOf(icon: ImageVector): String? = when (icon) {
  * Màu lấy từ theme nên tự đổi theo chế độ sáng/tối.
  */
 @Composable
-fun BrandIcon(key: String, size: Dp = 24.dp, tone: IconTone? = null, modifier: Modifier = Modifier) {
+fun BrandIcon(key: String, modifier: Modifier = Modifier, size: Dp = 24.dp, tone: IconTone? = null) {
     val shapes = SHAPES[key] ?: return
     val c = AppTheme.colors
     // Không chỉ định tông thì icon có ý nghĩa (xóa, thêm, thu, chi) tự lấy màu đỏ/xanh lá, còn lại xanh dương.
@@ -804,8 +804,8 @@ fun BrandIcon(key: String, size: Dp = 24.dp, tone: IconTone? = null, modifier: M
 
 /** Ô tròn chứa icon (icon chiếm 56% ô); nền đỏ/xanh lá nhạt cho icon có ý nghĩa, còn lại primaryDeep. */
 @Composable
-fun IconTile(key: String, size: Dp = 40.dp, modifier: Modifier = Modifier) {
+fun IconTile(key: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     Box(modifier.size(size).clip(CircleShape).background(iconContainer(key)), contentAlignment = Alignment.Center) {
-        BrandIcon(key, size * 0.56f)
+        BrandIcon(key, size = size * 0.56f)
     }
 }

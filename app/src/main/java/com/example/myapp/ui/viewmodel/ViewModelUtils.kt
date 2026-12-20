@@ -14,4 +14,6 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline create: AppContaine
     return viewModel { container.create() }
 }
 
-internal fun digits(s: String) = s.filter { it.isDigit() }.take(12)
+internal const val AMOUNT_LIMIT_MESSAGE = "Số tiền tối đa 12 chữ số"
+internal const val MAX_AMOUNT = 999_999_999_999L
+internal fun digits(s: String) = s.filter { it.isDigit() }

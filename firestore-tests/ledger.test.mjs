@@ -137,7 +137,8 @@ await seed();
 await t('chủ nhóm đánh dấu đang xóa', () => assertSucceeds(updateDoc(doc(an, G), { deletingAt: serverTimestamp() })));
 await seed();
 await t('thành viên không đánh dấu được', () => assertFails(updateDoc(doc(binh, G), { deletingAt: serverTimestamp() })));
-await t('mốc thời gian phải do máy chủ đặt', () => assertFails(updateDoc(doc(an, G), { deletingAt: new Date() })));
+// Date hiện tại có thể trùng request.time tới mili giây trên emulator.
+await t('từ chối mốc thời gian không khớp máy chủ', () => assertFails(updateDoc(doc(an, G), { deletingAt: new Date(0) })));
 await t('không đánh dấu kèm trường khác', () => assertFails(updateDoc(doc(an, G), { deletingAt: serverTimestamp(), name: 'Y' })));
 await seed({ deletingAt: new Date() });
 await t('đã đánh dấu thì không đánh dấu lại', () => assertFails(updateDoc(doc(an, G), { deletingAt: serverTimestamp() })));

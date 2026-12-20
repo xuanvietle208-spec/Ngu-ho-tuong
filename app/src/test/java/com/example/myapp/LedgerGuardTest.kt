@@ -6,6 +6,8 @@ import com.example.myapp.data.Payment
 import com.example.myapp.data.SharedGroup
 import com.example.myapp.data.Transfer
 import com.example.myapp.data.canRemove
+import com.example.myapp.data.canExit
+import com.example.myapp.data.summary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -41,6 +43,19 @@ class LedgerGuardTest {
         transfer = Transfer("chi", "binh", 30_000L),
         status = "confirmed"
     )
+
+    @Test fun leavingUsesFreshLedgerEvenIfTheOldViewWasSettled() {
+        val before = book().copy(uid = "chi")
+        val after = before.copy(rows = listOf(lunch))
+        assertTrue(before.canExit(group, "chi"))
+        assertFalse(after.canExit(group, "chi"))
+        assertFalse(after.canExit(group, "binh"))
+        assertEquals(30_000L, after.summary(group)!!.shares["chi"])
+        assertFalse(after.copy(payments = listOf(settled.copy(status = "undo"))).canExit(group, "chi"))
+        assertTrue(after.copy(payments = listOf(settled)).canExit(group, "chi"))
+        assertFalse(before.canExit(group.copy(deleting = true), "chi"))
+        assertFalse(book().canExit(group, "owner"))
+    }
 
     @Test
     fun groupDocumentReadsLedgerRevAndDeletingFlag() {

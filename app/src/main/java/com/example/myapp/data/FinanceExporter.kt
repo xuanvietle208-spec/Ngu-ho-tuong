@@ -1,7 +1,7 @@
 package com.example.myapp.data
 
 import android.content.Context
-import android.graphics.Color
+import androidx.core.graphics.toColorInt
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -26,6 +26,11 @@ class AndroidFinanceExporter(
 
     override fun exportToCache(report: ExportReport, format: ExportFormat): File {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        // Không xóa ngay sau khi gửi, ứng dụng nhận có thể mở tệp trễ.
+        val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        dir.listFiles()?.forEach { old ->
+            if (old.isFile && old.name.startsWith("bao_cao_thu_chi_") && old.lastModified() < cutoff) old.delete()
+        }
         val fileName = "bao_cao_thu_chi_${System.currentTimeMillis()}.${format.extension}"
         val file = File(dir, fileName)
         FileOutputStream(file).use { out ->
@@ -55,36 +60,36 @@ class AndroidFinanceExporter(
         val headers = listOf("STT", "Ngày", "Nội dung", "Loại", "Danh mục", "Ví", "Số tiền")
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#111827")
+            color = "#111827".toColorInt()
             textSize = 16f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#4B5563")
+            color = "#4B5563".toColorInt()
             textSize = 10f
         }
         val summaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#111827")
+            color = "#111827".toColorInt()
             textSize = 10.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val headerBgPaint = Paint().apply {
-            color = Color.parseColor("#E5E7EB")
+            color = "#E5E7EB".toColorInt()
             style = Paint.Style.FILL
         }
         val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#111827")
+            color = "#111827".toColorInt()
             textSize = 9.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val cellTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#1F2937")
+            color = "#1F2937".toColorInt()
             textSize = 9f
         }
-        val incomePaint = Paint(cellTextPaint).apply { color = Color.parseColor("#0F766E") }
-        val expensePaint = Paint(cellTextPaint).apply { color = Color.parseColor("#B91C1C") }
+        val incomePaint = Paint(cellTextPaint).apply { color = "#0F766E".toColorInt() }
+        val expensePaint = Paint(cellTextPaint).apply { color = "#B91C1C".toColorInt() }
         val borderPaint = Paint().apply {
-            color = Color.parseColor("#9CA3AF")
+            color = "#9CA3AF".toColorInt()
             style = Paint.Style.STROKE
             strokeWidth = 0.8f
         }

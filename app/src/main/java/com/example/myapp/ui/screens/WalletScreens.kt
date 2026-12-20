@@ -1,5 +1,11 @@
 package com.example.myapp.ui.screens
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.example.myapp.ui.rememberToday
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -162,19 +168,31 @@ private fun KindBadge(text: String) {
 // ---------------- Danh sách ví ----------------
 
 @Composable
-fun WalletsScreen() {
+fun WalletsScreen(hide: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { WalletsViewModel(finance) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val counts = remember(data.txns) {
+        val result = mutableMapOf<String, Int>()
+        fun count(id: String) { result[id] = (result[id] ?: 0) + 1 }
+        data.txns.forEach { t ->
+            count(t.walletId)
+            t.toWalletId?.takeIf { it != t.walletId }?.let(::count)
+        }
+        result
+    }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar("Ví của tôi", onBack = { nav.pop() })
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("${data.wallets.size} ví · tổng số dư ${data.totalBalance.vnd()}", style = AppType.body, color = c.textMuted)
-            data.wallets.forEachIndexed { i, w ->
+            item {
+                Text("${data.wallets.size} ví · tổng số dư ${if (hide) "••••••" else data.totalBalance.vnd()}", style = AppType.body, color = c.textMuted)
+            }
+            itemsIndexed(data.wallets, key = { _, w -> w.id }) { i, w ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,17 +203,18 @@ fun WalletsScreen() {
                         AppIconButton(Icons.Rounded.MoreHoriz, "Cài đặt ${w.name}", { nav.push(Route.WalletDetail(w.id, openSettings = true)) }, tint = c.text)
                     }
                     WalletCard(
-                        w.name, w.icon, w.balance.vnd(),
+                        w.name, w.icon, if (hide) "••••••" else w.balance.vnd(),
                         "Loại ví" to kindLabel(w.iconKey),
-                        "Giao dịch" to "${data.walletTxnCount(w.id)}",
+                        "Giao dịch" to "${counts[w.id] ?: 0}",
                         colorIndex = i,
                         onClick = { nav.push(Route.WalletDetail(w.id)) },
                     )
                 }
                 if (i < data.wallets.lastIndex) Divider()
             }
-            Spacer(Modifier.height(4.dp))
-            AppButton("Thêm ví", { nav.push(Route.AddWallet) }, icon = Icons.Rounded.Add)
+            item {
+                AppButton("Thêm ví", { nav.push(Route.AddWallet) }, icon = Icons.Rounded.Add)
+            }
         }
     }
 }
@@ -204,7 +223,7 @@ fun WalletsScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WalletDetailScreen(id: String, openSettings: Boolean) {
+fun WalletDetailScreen(id: String, openSettings: Boolean, hide: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { WalletDetailViewModel(finance, id, openSettings) }
@@ -216,46 +235,69 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
         return
     }
     val w = data.wallets[index]
-    val txns = vm.txns(data)
+    val today = rememberToday()
+    val month = remember(data, today, vm) { vm.month(data, today) }
+    val count = remember(data, id) { data.walletTxnCount(id) }
+    val balance = if (hide) "••••••" else w.balance.vnd()
+    val txns by androidx.compose.runtime.produceState<List<com.example.myapp.data.Txn>?>(
+        null, vm, data, vm.tab,
+    ) {
+        if (vm.tab == 1) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.txns(data) }
+        }
+    }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar(w.name, onBack = { nav.pop() }, actions = {
             AppIconButton(Icons.Rounded.Settings, "Cài đặt ví", { vm.sheet = true }, tint = c.text, filled = true)
         })
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillToggle("Chi tiết", vm.tab == 0, Modifier.weight(1f)) { vm.tab = 0 }
-                PillToggle("Giao dịch", vm.tab == 1, Modifier.weight(1f)) { vm.tab = 1 }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PillToggle("Chi tiết", vm.tab == 0, Modifier.weight(1f)) { vm.tab = 0 }
+                    PillToggle("Giao dịch", vm.tab == 1, Modifier.weight(1f)) { vm.tab = 1 }
+                }
             }
             if (vm.tab == 0) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (w.balance < 0) "Thâm hụt" else "Số dư", style = AppType.bodyStrong, color = c.textMuted, modifier = Modifier.weight(1f))
-                    Text(w.balance.vnd(), style = AppType.titleScreen, color = if (w.balance < 0) c.expense else c.text)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (!hide && w.balance < 0) "Thâm hụt" else "Số dư", style = AppType.bodyStrong, color = c.textMuted, modifier = Modifier.weight(1f))
+                            Text(balance, style = AppType.titleScreen, color = if (!hide && w.balance < 0) c.expense else c.text)
+                        }
+                        WalletCard(
+                            w.name, w.icon, balance,
+                            "Loại ví" to kindLabel(w.iconKey),
+                            "Giao dịch" to "${count}",
+                            colorIndex = index,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ActionTile(Icons.Rounded.SouthWest, "Nạp tiền", c.pastels[4], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = true)) }
+                            ActionTile(Icons.Rounded.NorthEast, "Chuyển đi", c.pastels[7], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = false)) }
+                        }
+                        AppCard(radius = 24.dp) {
+                            Text("Tháng ${today / 100 % 100}", style = AppType.titleCard, color = c.text)
+                            Spacer(Modifier.height(12.dp))
+                            Divider()
+                            StatLine("Tiền vào", if (hide) "••••" else month.incoming.let { if (it == 0L) it.vnd() else it.vndSigned(true) })
+                            StatLine("Tiền ra", if (hide) "••••" else month.outgoing.let { if (it == 0L) it.vnd() else it.vndSigned(false) })
+                            StatLine("Số giao dịch", "${month.count}")
+                        }
+                    }
                 }
-                WalletCard(
-                    w.name, w.icon, w.balance.vnd(),
-                    "Loại ví" to kindLabel(w.iconKey),
-                    "Giao dịch" to "${txns.size}",
-                    colorIndex = index,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionTile(Icons.Rounded.SouthWest, "Nạp tiền", c.pastels[4], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = true)) }
-                    ActionTile(Icons.Rounded.NorthEast, "Chuyển đi", c.pastels[7], Modifier.weight(1f)) { nav.push(Route.WalletMove(id, incoming = false)) }
+            } else if (txns == null) {
+                item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            } else if (txns.isNullOrEmpty()) {
+                item {
+                    Text("Ví này chưa có giao dịch nào.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(4.dp))
                 }
-                AppCard(radius = 24.dp) {
-                    Text("Tháng 12", style = AppType.titleCard, color = c.text)
-                    Spacer(Modifier.height(12.dp))
-                    Divider()
-                    StatLine("Tiền vào", vm.moneyIn(data).let { if (it == 0L) it.vnd() else it.vndSigned(true) })
-                    StatLine("Tiền ra", vm.moneyOut(data).let { if (it == 0L) it.vnd() else it.vndSigned(false) })
-                    StatLine("Số giao dịch", "${txns.size}")
-                }
-            } else if (txns.isEmpty()) {
-                Text("Ví này chưa có giao dịch nào.", style = AppType.body, color = c.textMuted, modifier = Modifier.padding(4.dp))
             } else {
-                txns.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) } }
+                items(txns.orEmpty(), key = { it.id }) { t ->
+                    AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories, hide) }
+                }
             }
         }
     }
@@ -300,10 +342,10 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
                         ) {
                             Text(w.name, style = AppType.bodyBold, color = c.text)
                             Text(
-                                w.balance.vnd(), style = AppType.titleScreen,
-                                color = if (w.balance < 0) c.expense else c.text,
+                                balance, style = AppType.titleScreen,
+                                color = if (!hide && w.balance < 0) c.expense else c.text,
                             )
-                            Text("${txns.size} giao dịch", style = AppType.body, color = c.textMuted)
+                            Text("${count} giao dịch", style = AppType.body, color = c.textMuted)
                         }
                         Text("Chỉ có thể xóa ví khi số dư bằng 0 đ và ví không có giao dịch.")
                     }
@@ -354,7 +396,7 @@ fun WalletMoveScreen(id: String, incoming: Boolean) {
     val index = data.wallets.indexOfFirst { it.id == id }
     val w = data.wallets.getOrNull(index) ?: return
     val others = data.wallets.filter { it.id != id }
-    val max = vm.max(data)
+    val max = vm.max(data).coerceAtMost(com.example.myapp.ui.viewmodel.MAX_AMOUNT)
     val error = vm.error(data)
     Column(Modifier.fillMaxSize().background(c.bg)) {
         TopBar(if (incoming) "Nạp tiền vào ${w.name}" else "Chuyển từ ${w.name}", onBack = { nav.pop() })
@@ -432,7 +474,7 @@ fun AddWalletScreen() {
             AppField("Tên ví", vm.name, { vm.name = it }, placeholder = "Ví dụ: ZaloPay", error = vm.nameError)
             AppField(
                 "Số dư ban đầu (đ)", if (vm.balance == 0L) "" else vm.balance.toString(), vm::onBalanceText,
-                placeholder = "0", keyboardType = KeyboardType.Number,
+                placeholder = "0", keyboardType = KeyboardType.Number, error = vm.balanceError,
             )
             AmountSlider(vm.balance, 50_000_000L) { vm.setFromSlider(it) }
         }

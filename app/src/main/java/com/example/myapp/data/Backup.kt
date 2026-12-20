@@ -1,5 +1,6 @@
 package com.example.myapp.data
 
+import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.FinanceDate
 
@@ -168,8 +169,27 @@ object BackupCodec {
         requireUnique("ngân sách", d.budgets.map { it.categoryId })
         requireUnique("danh mục", d.categories.map { it.id })
 
+        // Ví trống cuối cùng có thể được xóa trong khi vẫn còn mục tiêu hoặc danh mục riêng.
+        require(d.wallets.isNotEmpty() || d.goals.isNotEmpty() || d.budgets.isNotEmpty() ||
+            d.categories.isNotEmpty()) { "bản sao lưu trống" }
+        require(d.wallets.all { it.id.isNotBlank() && it.name.isNotBlank() }) { "ví thiếu tên hoặc mã" }
+        val types = (Catalog.categories + d.categories).associate { it.id to it.type }
+        require(d.categories.all { it.id.isNotBlank() && it.name.isNotBlank() }) { "danh mục không hợp lệ" }
+        for (b in d.budgets) {
+            require(b.limit > 0 && types[b.categoryId] == TxType.EXPENSE) { "ngân sách không hợp lệ" }
+        }
+        for (g in d.goals) {
+            require(g.name.isNotBlank() && g.target > 0 && g.saved in 0..g.target) {
+                "mục tiêu tiết kiệm không hợp lệ"
+            }
+        }
+
         val walletIds = d.wallets.map { it.id }.toSet()
         for (t in d.txns) {
+            require(t.amount > 0) { "số tiền giao dịch phải dương" }
+            require(t.id in 1 until Long.MAX_VALUE) { "mã giao dịch không hợp lệ" }
+            require(types[t.categoryId] == t.type) { "danh mục giao dịch không hợp lệ" }
+            require(t.type == TxType.TRANSFER || t.toWalletId == null) { "giao dịch có ví đích không hợp lệ" }
             require(t.walletId in walletIds) { "giao dịch ${t.id} dùng ví '${t.walletId}' không tồn tại" }
             t.toWalletId?.let {
                 require(it in walletIds) { "giao dịch ${t.id} chuyển tới ví '$it' không tồn tại" }
@@ -195,7 +215,12 @@ object BackupCodec {
     }
 
     private fun List<BackupItem>.ordered(): List<Map<String, Any?>> =
-        map { it.fields }.sortedBy { it.int("pos") }
+        map { it.fields }.sortedBy { it.int("pos") }.also { rows ->
+            rows.forEachIndexed { i, row ->
+                val pos = row.int("pos")
+                require(pos >= 0 && (i == 0 || rows[i - 1].int("pos") != pos)) { "vị trí pos không hợp lệ" }
+            }
+        }
 
     private fun bad(key: String): Nothing =
         throw IllegalArgumentException("thiếu hoặc sai trường '$key'")
@@ -204,7 +229,11 @@ object BackupCodec {
     private fun Map<String, Any?>.optionalStr(key: String): String? =
         if (this[key] == null) null else this[key] as? String ?: bad(key)
 
-    private fun Map<String, Any?>.long(key: String): Long = (this[key] as? Number)?.toLong() ?: bad(key)
+    private fun Map<String, Any?>.long(key: String): Long = when (val n = this[key]) {
+        is Long -> n
+        is Int -> n.toLong()
+        else -> bad(key)
+    }
 
     private fun Map<String, Any?>.int(key: String): Int {
         val v = long(key)

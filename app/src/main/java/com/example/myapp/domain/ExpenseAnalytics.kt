@@ -48,17 +48,12 @@ object ExpenseAnalytics {
             "Ngày kết thúc không hợp lệ"
         }
 
-        val expensesByMonth = data.txns
-            .filter {
-                it.type == TxType.EXPENSE &&
-                        it.day <= endDate
-            }
-            .groupBy {
-                it.day / 100
-            }
-            .mapValues { entry ->
-                entry.value.sumOf { it.amount }
-            }
+        val expensesByMonth = mutableMapOf<Int, Long>()
+        for (t in data.txns) {
+            if (t.type != TxType.EXPENSE || t.day > endDate) continue
+            val key = t.day / 100
+            expensesByMonth[key] = (expensesByMonth[key] ?: 0L) + t.amount
+        }
 
         return (-5..0).map { offset ->
 

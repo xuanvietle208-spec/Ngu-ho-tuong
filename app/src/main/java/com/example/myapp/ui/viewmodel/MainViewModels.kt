@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.myapp.data.AccountRemoval
 import com.example.myapp.data.AuthRepository
 import com.example.myapp.data.FinanceExporter
 import com.example.myapp.data.FinanceRepository
@@ -278,11 +279,23 @@ class ReportViewModel(
                     for (m in 1..12) buckets += "T$m" to (y * 10000 + m * 100 + 1)..(y * 10000 + m * 100 + 31)
                 }
             }
-            fun sum(type: TxType, r: IntRange) = d.txns.filter { it.type == type && it.day in r }.sumOf { it.amount }
+            val indices = buckets.indices.associateBy { buckets[it].second.first }
+            val income = LongArray(buckets.size)
+            val expense = LongArray(buckets.size)
+            for (t in d.txns) {
+                if (!range.containsDate(t.day)) continue
+                val key = if (period == ReportPeriod.YEAR) t.day / 100 * 100 + 1 else t.day
+                val index = indices[key] ?: continue
+                when (t.type) {
+                    TxType.INCOME -> income[index] += t.amount
+                    TxType.EXPENSE -> expense[index] += t.amount
+                    TxType.TRANSFER -> Unit
+                }
+            }
             return Series(
                 labels = buckets.map { it.first },
-                income = buckets.map { sum(TxType.INCOME, it.second) },
-                expense = buckets.map { sum(TxType.EXPENSE, it.second) },
+                income = income.toList(),
+                expense = expense.toList(),
                 pastCount = buckets.count { it.second.first <= today },
             )
         }
@@ -312,12 +325,15 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
     var deleteId by mutableStateOf<Long?>(null)
         private set
 
-    fun visible(d: FinanceData): List<Txn> {
+    fun visible(d: FinanceData, filter: Int = this.filter, query: String = this.query): List<Txn> {
         val type = listOf(null, TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER).getOrNull(filter)
-        return d.recentFirst
-            .filter { filter != 4 || it.nextRepeatDay != null }
-            .filter { type == null || it.type == type }
-            .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+        val all = query.isBlank()
+        if (filter == 0 && all) return d.recentFirst
+        return d.recentFirst.filter {
+            (filter != 4 || it.nextRepeatDay != null) &&
+                (type == null || it.type == type) &&
+                (all || it.title.contains(query, ignoreCase = true))
+        }
     }
 
     var dateError by mutableStateOf<String?>(null)
@@ -363,6 +379,7 @@ class AccountViewModel(
     private val finance: FinanceRepository,
     private val auth: AuthRepository,
     private val settingsRepo: SettingsRepository,
+    private val removal: AccountRemoval,
 ) : ViewModel() {
     val data = finance.data
     val name get() = auth.session.value?.name.orEmpty()
@@ -376,8 +393,56 @@ class AccountViewModel(
 
     suspend fun setDarkMode(on: Boolean?) = settingsRepo.setDarkMode(on)
 
+    private var requestedUid by mutableStateOf<String?>(null)
+    val deletionSent get() = requestedUid != null
+    var requestingDeletion by mutableStateOf(false)
+        private set
+    var deletionError by mutableStateOf<String?>(null)
+        private set
+
+    fun requestDeletion(password: String) {
+        if (requestingDeletion || loggingOut || deletionSent || password.isEmpty()) return
+        val uid = auth.session.value?.uid ?: return
+        requestingDeletion = true
+        deletionError = null
+        viewModelScope.launch {
+            try {
+                removal.request(uid, password)
+                if (auth.session.value?.uid == uid) requestedUid = uid
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                deletionError = "Chưa gửi được yêu cầu. Hãy kiểm tra mật khẩu và kết nối rồi thử lại."
+            } finally {
+                requestingDeletion = false
+            }
+        }
+    }
+
+    fun eraseLocal(onDone: (Boolean) -> Unit) {
+        val uid = requestedUid ?: return
+        if (loggingOut || requestingDeletion || auth.session.value?.uid != uid) return
+        loggingOut = true
+        viewModelScope.launch {
+            val erased = try {
+                removal.eraseLocal(uid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (auth.session.value != null) {
+                    deletionError = "Chưa xóa được dữ liệu trên máy."
+                    return@launch
+                }
+                false
+            } finally {
+                loggingOut = false
+            }
+            onDone(erased)
+        }
+    }
+
     fun logout(onDone: () -> Unit) {
-        if (loggingOut) return
+        if (loggingOut || requestingDeletion) return
 
         loggingOut = true
         logoutError = null

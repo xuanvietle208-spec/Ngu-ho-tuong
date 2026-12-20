@@ -10,6 +10,11 @@ import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.IntrinsicSize
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -93,7 +98,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationBarItem
@@ -202,7 +207,7 @@ fun MainScreen(display: Settings) {
                     1 -> ReportScreen { openTransactions(search = false) }
                     2 -> TransactionsScreen(transactions)
                     3 -> GroupsScreen()
-                    else -> AccountScreen(display.darkMode)
+                    else -> AccountScreen(display.darkMode, display.hideBalance)
                 }
             }
         }
@@ -211,7 +216,7 @@ fun MainScreen(display: Settings) {
     fun tabLabel(text: String) {
         val d = LocalDensity.current
         // Màn càng hẹp thì mỗi mục càng ít chỗ: hạ trần phóng chữ để nhãn dài nhất ("Tổng quan") không bị cắt
-        val maxScale = ((LocalConfiguration.current.screenWidthDp - 32) / 5f / 57f).coerceIn(1f, 1.3f)
+        val maxScale = ((LocalWindowInfo.current.containerDpSize.width.value - 32) / 5f / 57f).coerceIn(1f, 1.3f)
         CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = minOf(d.fontScale, maxScale))) {
             Text(text, style = AppType.labelMedium.copy(fontSize = 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false)
         }
@@ -227,7 +232,7 @@ fun MainScreen(display: Settings) {
         ) {
             // Màn thấp (điện thoại nằm ngang): bỏ nhãn dưới icon cho vừa 5 tab; nhãn vẫn đọc được qua trợ năng.
             // Cột cuộn được để dù màn rất thấp vẫn chạm tới đủ tab.
-            val shortScreen = LocalConfiguration.current.screenHeightDp < 480
+            val shortScreen = LocalWindowInfo.current.containerDpSize.height < 480.dp
             Box(Modifier.width(80.dp).fillMaxHeight().background(c.card), contentAlignment = Alignment.Center) {
                 Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     tabs.indices.forEach { i ->
@@ -238,8 +243,8 @@ fun MainScreen(display: Settings) {
                             onClick = { nav.tab = i },
                             icon = {
                                 BrandIcon(
-                                    t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted,
-                                    Modifier.semantics { contentDescription = t.label },
+                                    t.brandKey, Modifier.semantics { contentDescription = t.label },
+                                    26.dp, if (on) IconTone.Brand else IconTone.Muted,
                                 )
                             },
                             label = if (shortScreen) null else ({ tabLabel(t.label) }),
@@ -268,7 +273,7 @@ fun MainScreen(display: Settings) {
                 NavigationBarItem(
                     selected = on,
                     onClick = { nav.tab = i },
-                    icon = { BrandIcon(t.brandKey, 26.dp, if (on) IconTone.Brand else IconTone.Muted) },
+                    icon = { BrandIcon(t.brandKey, size = 26.dp, tone = if (on) IconTone.Brand else IconTone.Muted) },
                     label = { tabLabel(t.label) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = c.primary, selectedTextColor = c.primary, indicatorColor = Color.Transparent,
@@ -295,7 +300,7 @@ fun OverviewScreen(hide: Boolean, openTransactions: (Boolean) -> Unit) {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     val greeting = when (hour) { in 5..10 -> "Chào buổi sáng"; in 11..13 -> "Chào buổi trưa"; in 14..17 -> "Chào buổi chiều"; else -> "Chào buổi tối" }
     val budgets = remember(monthData) { monthData.budgetStatuses() }
-    val recent = remember(data) { data.recentFirst.take(3) }
+    val recent = remember(data) { data.latest(3) }
     // Phần đầu nền xanh rất nhạt, nhạt dần về màu nền; nền đứng yên, nội dung cuộn trên nó.
     val tintHeight = with(LocalDensity.current) { 360.dp.toPx() }
     Box(
@@ -392,7 +397,7 @@ fun OverviewScreen(hide: Boolean, openTransactions: (Boolean) -> Unit) {
                     SectionHeader("Ngân sách tháng $currentMonth", "Xem tất cả") { nav.push(Route.Plan()) }
                     AppCard {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            for (status in budgets) BudgetRow(status)
+                            for (status in budgets) BudgetRow(status, hide)
                         }
                     }
                 }
@@ -412,7 +417,7 @@ fun OverviewScreen(hide: Boolean, openTransactions: (Boolean) -> Unit) {
                     SectionHeader("Giao dịch gần đây", "Xem tất cả") { openTransactions(false) }
                     AppCard(padding = 0.dp) {
                         Spacer(Modifier.height(4.dp))
-                        recent.forEach { TxnRow(it, data.wallets, data.effectiveCategories) }
+                        recent.forEach { TxnRow(it, data.wallets, data.effectiveCategories, hide) }
                         Spacer(Modifier.height(4.dp))
                     }
                 }
@@ -473,7 +478,7 @@ private fun ServiceItem(icon: ImageVector, label: String, modifier: Modifier, on
 }
 
 @Composable
-fun BudgetRow(budget: BudgetStatus) {
+fun BudgetRow(budget: BudgetStatus, hide: Boolean = false) {
     val c = AppTheme.colors
     val (cat, limit, used) = budget
     val ratio = budget.ratio
@@ -509,11 +514,11 @@ fun BudgetRow(budget: BudgetStatus) {
             Icon(cat.icon, null, tint = c.primary, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
                 Text(cat.name, style = AppType.bodyBold, color = c.text)
-                Text("${used.vnd().removeSuffix(" đ")} / ${limit.vnd()}", style = AppType.label, color = c.textMuted, maxLines = 1)
+                Text(if (hide) "••••" else "${used.vnd().removeSuffix(" đ")} / ${limit.vnd()}", style = AppType.label, color = c.textMuted, maxLines = 1)
             }
-            Text(status, style = AppType.labelMedium, color = statusColor)
+            if (!hide) Text(status, style = AppType.labelMedium, color = statusColor)
         }
-        AppProgress(ratio)
+        if (!hide) AppProgress(ratio)
     }
 }
 
@@ -528,7 +533,7 @@ fun ReportScreen(onShowAll: () -> Unit) {
     val range = remember(today, vm.period, vm.offset) { vm.getRange(today) }
     val reportData = remember(data, range) { vm.getReportData(data, range) }
     val reportTitle = vm.getTitle(range)
-    val parts = reportData.expenseByCategory()
+    val parts = remember(reportData) { reportData.expenseByCategory() }
     val income = reportData.totalIncome
     val total = reportData.totalExpense
     val remaining = reportData.netIncome
@@ -542,9 +547,11 @@ fun ReportScreen(onShowAll: () -> Unit) {
     val palette = listOf(c.primary, c.tertiary, c.warningBar, c.secondary, c.expense, c.outlineStrong)
     val s = remember(reportData, range, vm.period, today) { vm.series(reportData, range, today) }
 
+    val exportScope = rememberCoroutineScope()
+    var preparing by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportFormat by remember { mutableStateOf(ExportFormat.PDF) }
-    var exportFilterIndex by remember { mutableStateOf(0) } // 0: Thu & Chi, 1: Chi, 2: Thu
+    var exportFilterIndex by remember { androidx.compose.runtime.mutableIntStateOf(0) } // 0: Thu & Chi, 1: Chi, 2: Thu
     var exportAllTime by remember { mutableStateOf(false) }
 
     val createDocLauncher = rememberLauncherForActivityResult(
@@ -620,14 +627,14 @@ fun ReportScreen(onShowAll: () -> Unit) {
                     PillToggle("Thu nhập", vm.listType == TxType.INCOME, Modifier.weight(1f)) { vm.listType = TxType.INCOME }
                     PillToggle("Chi tiêu", vm.listType == TxType.EXPENSE, Modifier.weight(1f)) { vm.listType = TxType.EXPENSE }
                 }
-                val list = reportData.recentFirst.filter { it.type == vm.listType }
+                val list = remember(reportData, vm.listType) { reportData.latest(5, vm.listType) }
                 if (list.isEmpty()) {
                     Text(
                         "Không có khoản ${if (vm.listType == TxType.INCOME) "thu" else "chi"} nào trong kỳ này.",
                         style = AppType.body, color = c.textMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     )
                 } else {
-                    list.take(5).forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) } }
+                    list.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) } }
                 }
             }
             AppCard {
@@ -733,11 +740,34 @@ fun ReportScreen(onShowAll: () -> Unit) {
         }
     }
     if (showExportDialog) {
+        val exporting = vm.exporting || preparing
         val filterType = listOf(null, TxType.EXPENSE, TxType.INCOME)[exportFilterIndex]
         val exportTitle = if (exportAllTime) "Báo cáo Thu - Chi (Tất cả)" else "Báo cáo Thu - Chi ($reportTitle)"
+        fun prepare(onReady: (com.example.myapp.domain.ExportReport, ExportFormat) -> Unit) {
+            if (preparing || vm.exporting) return
+            val snapshot = data
+            val all = exportAllTime
+            val format = exportFormat
+            preparing = true
+            exportScope.launch {
+                try {
+                    val report = withContext(Dispatchers.Default) {
+                        vm.buildExportReport(snapshot, filterType, range, all, exportTitle)
+                    }
+                    onReady(report, format)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    vm.clearPendingSave()
+                    Toast.makeText(context, "Chưa thể tạo báo cáo. Hãy thử lại.", Toast.LENGTH_SHORT).show()
+                } finally {
+                    preparing = false
+                }
+            }
+        }
         @OptIn(ExperimentalLayoutApi::class)
         AlertDialog(
-            onDismissRequest = { if (!vm.exporting) showExportDialog = false },
+            onDismissRequest = { if (!exporting) showExportDialog = false },
             icon = { Icon(Icons.Rounded.Download, null) },
             title = { Text("Xuất báo cáo") },
             text = {
@@ -775,45 +805,47 @@ fun ReportScreen(onShowAll: () -> Unit) {
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
-                        enabled = !vm.exporting,
+                        enabled = !exporting,
                         onClick = {
-                            val report = vm.buildExportReport(data, filterType, range, exportAllTime, exportTitle)
-                            vm.exportToCacheAsync(
-                                report = report,
-                                format = exportFormat,
-                                onSuccess = { file ->
-                                    showExportDialog = false
-                                    runCatching {
-                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = exportFormat.mimeType
-                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            prepare { report, format ->
+                                vm.exportToCacheAsync(
+                                    report = report,
+                                    format = format,
+                                    onSuccess = { file ->
+                                        showExportDialog = false
+                                        runCatching {
+                                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = format.mimeType
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(intent, "Chia sẻ / Mở báo cáo"))
+                                        }.onFailure {
+                                            Toast.makeText(context, "Không thể chia sẻ: ${it.message}", Toast.LENGTH_SHORT).show()
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "Chia sẻ / Mở báo cáo"))
-                                    }.onFailure {
-                                        Toast.makeText(context, "Không thể chia sẻ: ${it.message}", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onError = {
-                                    Toast.makeText(context, "Không thể tạo file: ${it.message}", Toast.LENGTH_SHORT).show()
-                                },
-                            )
+                                    },
+                                    onError = {
+                                        Toast.makeText(context, "Không thể tạo file: ${it.message}", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                            }
                         },
                     ) { Text("Chia sẻ") }
                     TextButton(
-                        enabled = !vm.exporting,
+                        enabled = !exporting,
                         onClick = {
-                            val report = vm.buildExportReport(data, filterType, range, exportAllTime, exportTitle)
-                            vm.prepareSaveExport(report, exportFormat)
-                            showExportDialog = false
-                            createDocLauncher.launch("bao_cao_thu_chi.${exportFormat.extension}")
+                            prepare { report, format ->
+                                vm.prepareSaveExport(report, format)
+                                showExportDialog = false
+                                createDocLauncher.launch("bao_cao_thu_chi.${format.extension}")
+                            }
                         },
                     ) { Text("Lưu file") }
                 }
             },
             dismissButton = {
-                TextButton(enabled = !vm.exporting, onClick = { showExportDialog = false }) { Text("Hủy") }
+                TextButton(enabled = !exporting, onClick = { showExportDialog = false }) { Text("Hủy") }
             },
         )
     }
@@ -868,7 +900,16 @@ fun TransactionsScreen(vm: TransactionsViewModel) {
     }
     val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
-    val list = vm.visible(data)
+    val filter = vm.filter
+    val query = vm.query
+    // Hủy phép lọc cũ khi gõ tiếp. Giữ danh sách hiện tại đến khi kết quả mới sẵn sàng.
+    val byDay by androidx.compose.runtime.produceState(
+        emptyMap<Int, List<Txn>>(), data, filter, query,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            vm.visible(data, filter, query).groupBy { it.day }
+        }
+    }
     val today = rememberToday()
     val currentMonth = FinanceDate.month(today)
     val monthData = remember(data, today) {
@@ -919,14 +960,14 @@ fun TransactionsScreen(vm: TransactionsViewModel) {
                     Text("Chọn giao dịch gốc để xem kỳ tới hoặc dừng lịch lặp.", style = AppType.body, color = c.textMuted, modifier = Modifier.animateItem())
                 }
             }
-            if (list.isEmpty()) item(key = "empty") {
+            if (byDay.isEmpty()) item(key = "empty") {
                 Column(Modifier.animateItem().fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ReceiptLong, null, tint = c.outlineStrong, modifier = Modifier.size(48.dp))
                     Text("Chưa có giao dịch phù hợp", style = AppType.titleCard, color = c.text)
                     Text("Thử đổi bộ lọc hoặc thêm giao dịch ở tab Tổng quan.", style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center)
                 }
             }
-            list.groupBy { it.day }.forEach { (day, items) ->
+            byDay.forEach { (day, items) ->
                 item(key = "day:$day") { Row(Modifier.animateItem().fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)) {
                     Text(Catalog.dayLabel(day), style = AppType.bodyBold, color = c.primary, modifier = Modifier.weight(1f))
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }
@@ -1058,15 +1099,18 @@ internal fun DeficitDialog(txn: Txn, wallet: Wallet, onCancel: () -> Unit, onDel
 
 // ---------------- S17 Tài khoản ----------------
 @Composable
-fun AccountScreen(darkMode: Boolean?) {
+fun AccountScreen(darkMode: Boolean?, hide: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val lock = com.example.myapp.LocalAppLock.current
-    val vm = appViewModel { AccountViewModel(finance, auth, settings) }
+    val vm = appViewModel { AccountViewModel(finance, auth, settings, accountRemoval) }
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()
     val monthCount = remember(data, today) { data.forMonth(today).txns.size }
     val writes = financeWrites()
+    val context = LocalContext.current
+    var policy by remember { mutableStateOf<Policy?>(null) }
+    var showDeletion by rememberSaveable { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }
     val chev: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted) }
     Column(Modifier.fillMaxSize()) {
@@ -1084,13 +1128,13 @@ fun AccountScreen(darkMode: Boolean?) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeroStat(Icons.Rounded.AccountBalanceWallet, "Tổng số dư · ${data.wallets.size} ví", data.totalBalance.vnd(), Modifier.weight(1f))
+                    HeroStat(Icons.Rounded.AccountBalanceWallet, "Tổng số dư · ${data.wallets.size} ví", if (hide) "••••••" else data.totalBalance.vnd(), Modifier.weight(1f))
                     HeroStat(Icons.AutoMirrored.Rounded.ReceiptLong, "Giao dịch tháng ${FinanceDate.month(today)}", monthCount.toString(), Modifier.weight(1f))
                 }
             }
             Text("Tài chính", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {
-                ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
+                ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${if (hide) "••••••" else data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
                 ListRow(Icons.Rounded.Category, "Danh mục", "${data.effectiveCategories.size} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
                 ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { nav.push(Route.Plan()) }, chev)
                 ListRow(Icons.Rounded.CloudUpload, "Sao lưu dữ liệu", "Lưu lên đám mây và khôi phục", Tone.Plain, { nav.push(Route.Backup) }, chev)
@@ -1102,6 +1146,13 @@ fun AccountScreen(darkMode: Boolean?) {
             }
             Spacer(Modifier.height(8.dp))
 
+            AppCard(padding = 0.dp) {
+                ListRow(Icons.Rounded.Flag, "Điều khoản sử dụng", "Quy tắc sử dụng và chia sẻ", Tone.Plain, { policy = Policy.TERMS }, chev)
+                ListRow(Icons.Rounded.Lock, "Quyền riêng tư", "Cách lưu và xử lý dữ liệu", Tone.Plain, { policy = Policy.PRIVACY }, chev)
+            }
+            TextButton(onClick = { showDeletion = true }, enabled = !vm.loggingOut) {
+                Text("Yêu cầu xóa tài khoản", color = c.expense)
+            }
             vm.logoutError?.let { message ->
                 Text(
                     text = message,
@@ -1126,6 +1177,13 @@ fun AccountScreen(darkMode: Boolean?) {
                 icon = Icons.AutoMirrored.Rounded.Logout,
                 loading = vm.loggingOut,
             )
+        }
+    }
+    policy?.let { PolicyDialog(it) { policy = null } }
+    if (showDeletion) {
+        DeletionDialog(vm, close = { showDeletion = false }) { erased ->
+            if (!erased) Toast.makeText(context, "Đã đăng xuất nhưng chưa xóa được dữ liệu trên máy.", Toast.LENGTH_LONG).show()
+            nav.reset(Route.Login)
         }
     }
     if (showTheme) {

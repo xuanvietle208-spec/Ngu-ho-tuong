@@ -26,10 +26,14 @@ interface FinanceRepository {
     suspend fun closeUser()
 }
 
-class RoomFinanceRepository(
-    private val daoFor: (uid: String) -> DataDao,
+class RoomFinanceRepository private constructor(
+    private val context: Context?,
+    private val daoFor: ((uid: String) -> DataDao)?,
 ) : FinanceRepository {
-    constructor(context: Context) : this({ uid -> DataDatabase.forUser(context, uid).dao() })
+    constructor(context: Context) : this(context.applicationContext, null)
+    internal constructor(daoFor: (String) -> DataDao) : this(null, daoFor)
+
+    private var database: DataDatabase? = null
 
     private val state = MutableStateFlow(FinanceData())
     override val data = state.asStateFlow()
@@ -51,7 +55,7 @@ class RoomFinanceRepository(
             // Không để việc đóng màn hình ngắt giữa lúc commit và cập nhật StateFlow.
             withContext(Dispatchers.IO + NonCancellable) {
                 if (after != before) {
-                    store.dao.replaceAll(after.toDb())
+                    store.dao.saveChanges(before, after)
                     state.value = after
                 }
             }
@@ -62,28 +66,35 @@ class RoomFinanceRepository(
         require(session.uid.isNotBlank()) { "Firebase UID không hợp lệ" }
         dbMutex.withLock {
             clearSession()
-            val dao = daoFor(session.uid)
-            val saved = dao.load()
-            val userData = if (
-                saved.wallets.isEmpty() && saved.txns.isEmpty() &&
-                saved.budgets.isEmpty() && saved.goals.isEmpty() &&
-                saved.groups.isEmpty() && saved.members.isEmpty() &&
-                saved.expenses.isEmpty() && saved.paid.isEmpty() &&
-                saved.categories.isEmpty()
-            ) {
-                createInitialData().also { dao.replaceAll(it.toDb()) }
-            } else {
-                saved.toModel()
+            try {
+                val dao = daoFor?.invoke(session.uid) ?: DataDatabase.forUser(checkNotNull(context), session.uid)
+                    .also { database = it }.dao()
+                val saved = dao.load()
+                val userData = if (
+                    saved.wallets.isEmpty() && saved.txns.isEmpty() &&
+                    saved.budgets.isEmpty() && saved.goals.isEmpty() &&
+                    saved.groups.isEmpty() && saved.members.isEmpty() &&
+                    saved.expenses.isEmpty() && saved.paid.isEmpty() &&
+                    saved.categories.isEmpty()
+                ) {
+                    createInitialData().also { dao.replaceAll(it.toDb()) }
+                } else {
+                    saved.toModel()
+                }
+                active = Store(dao)
+                state.value = userData
+            } finally {
+                if (active == null) clearSession()
             }
-            active = Store(dao)
-            state.value = userData
         }
     }
 
-    override suspend fun closeUser() = dbMutex.withLock { clearSession() }
+    override suspend fun closeUser() = withContext(Dispatchers.IO) { dbMutex.withLock { clearSession() } }
 
     private fun clearSession() {
         active = null
         state.value = FinanceData()
+        database?.close()
+        database = null
     }
 }

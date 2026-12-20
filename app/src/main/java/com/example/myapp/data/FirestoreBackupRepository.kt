@@ -12,6 +12,10 @@ import com.google.firebase.firestore.Source
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -69,6 +73,8 @@ class FirestoreBackupRepository(
         }
 
         // Đọc từ máy chủ trước khi ghi: vừa kiểm tra có mạng, vừa biết các bản cũ cần dọn.
+        val head = firestore.collection("users").document(uid).collection("backupState").document("current")
+        val previous = head.get(Source.SERVER).await().getString("backupId")
         val old = readMetas(uid)
         if (latestOf(old)?.id != replacing) {
             throw BackupException("Bản sao lưu trên đám mây đã thay đổi (có thể từ thiết bị khác). Hãy kiểm tra lại rồi sao lưu.")
@@ -90,7 +96,16 @@ class FirestoreBackupRepository(
         upload(ref, GOALS, payload.goals)
         upload(ref, CATEGORIES, payload.categories)
 
-        ref.update("status", STATUS_COMPLETE).await()
+        // Hai thiết bị có thể cùng bắt đầu từ một phiên bản. Chỉ một bản được hoàn tất.
+        val committed = firestore.runTransaction { tx ->
+            if (tx.get(head).getString("backupId") != previous) return@runTransaction false
+            tx.update(ref, "status", STATUS_COMPLETE)
+            tx.set(head, mapOf("backupId" to ref.id))
+            true
+        }.await()
+        if (!committed) {
+            throw BackupException("Thiết bị khác vừa sao lưu. Hãy tải lại trước khi thay thế.")
+        }
 
         val createdAt = ref.get(Source.SERVER).await().getTimestamp("createdAt")?.toDate()?.time
             ?: System.currentTimeMillis()
@@ -106,6 +121,7 @@ class FirestoreBackupRepository(
         }
         val meta = metaOf(doc)
         if (!meta.complete) throw BackupException("Bản sao lưu này chưa hoàn tất.")
+        if (meta.schema < 1) throw BackupException("Phiên bản sao lưu không hợp lệ.")
         if (meta.schema > BackupCodec.SCHEMA) {
             throw BackupException("Bản sao lưu do phiên bản ứng dụng mới hơn tạo ra. Hãy cập nhật ứng dụng.")
         }
@@ -120,13 +136,14 @@ class FirestoreBackupRepository(
             return docs.map { BackupItem(it.data ?: emptyMap()) }
         }
 
-        val payload = BackupPayload(
-            wallets = read(WALLETS, counts.wallets),
-            txns = read(TXNS, counts.txns),
-            budgets = read(BUDGETS, counts.budgets),
-            goals = read(GOALS, counts.goals),
-            categories = read(CATEGORIES, counts.categories),
-        )
+        val payload = coroutineScope {
+            val wallets = async { read(WALLETS, counts.wallets) }
+            val txns = async { read(TXNS, counts.txns) }
+            val budgets = async { read(BUDGETS, counts.budgets) }
+            val goals = async { read(GOALS, counts.goals) }
+            val categories = async { read(CATEGORIES, counts.categories) }
+            BackupPayload(wallets.await(), txns.await(), budgets.await(), goals.await(), categories.await())
+        }
         try {
             BackupCodec.decode(payload)
         } catch (e: IllegalArgumentException) {
@@ -149,7 +166,7 @@ class FirestoreBackupRepository(
         id = d.id,
         complete = d.getString("status") == STATUS_COMPLETE,
         createdAtMillis = d.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
-        schema = (d.getLong("schema") ?: 0L).toInt(),
+        schema = (d.get("schema") as? Long)?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: 0,
         counts = countsOf(d.get("counts")),
     )
 
@@ -196,7 +213,7 @@ class FirestoreBackupRepository(
     // ---- Lỗi ----
 
     private suspend fun <T> guarded(timeoutMs: Long, block: suspend () -> T): Result<T> = try {
-        Result.success(withTimeout(timeoutMs) { block() })
+        Result.success(withTimeout(timeoutMs) { withContext(Dispatchers.Default) { block() } })
     } catch (e: TimeoutCancellationException) {
         Result.failure(BackupException("Hết thời gian chờ. Hãy kiểm tra kết nối mạng và thử lại.", e))
     } catch (e: CancellationException) {
@@ -227,7 +244,7 @@ class FirestoreBackupRepository(
 
     private fun countsOf(raw: Any?): BackupCounts? {
         val map = raw as? Map<*, *> ?: return null
-        fun n(key: String): Int? = (map[key] as? Number)?.toInt()?.takeIf { it >= 0 }
+        fun n(key: String): Int? = (map[key] as? Long)?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt()
         return BackupCounts(
             wallets = n(WALLETS) ?: return null,
             txns = n(TXNS) ?: return null,

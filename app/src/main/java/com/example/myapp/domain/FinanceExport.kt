@@ -52,28 +52,28 @@ object FinanceExport {
             require(fromDate <= toDate) { "Khoảng ngày không hợp lệ" }
         }
 
-        val filtered = data.recentFirst
-            .filter { it.type == TxType.INCOME || it.type == TxType.EXPENSE }
-            .filter { filterType == null || it.type == filterType }
-            .filter { fromDate == null || it.day >= fromDate }
-            .filter { toDate == null || it.day <= toDate }
-
-        val rows = filtered.map { txn ->
-            val catName = data.category(txn.categoryId).name
-            val walletName = data.walletName(txn.walletId)
-            ExportRow(
-                dateText = FinanceDate.format(txn.day),
-                title = txn.title,
-                typeLabel = txn.type.label,
-                categoryName = catName,
-                walletName = walletName,
-                amount = txn.amount,
-                type = txn.type,
-            )
+        val wallets = data.wallets.associate { it.id to it.name }
+        val categories = data.effectiveCategories.associate { it.id to it.name }
+        val dates = mutableMapOf<Int, String>()
+        var totalIncome = 0L
+        var totalExpense = 0L
+        val rows = buildList {
+            for (txn in data.recentFirst) {
+                if (txn.type == TxType.TRANSFER || (filterType != null && txn.type != filterType)) continue
+                if (toDate != null && txn.day > toDate) continue
+                if (fromDate != null && txn.day < fromDate) break
+                if (txn.type == TxType.INCOME) totalIncome += txn.amount else totalExpense += txn.amount
+                add(ExportRow(
+                    dateText = dates.getOrPut(txn.day) { FinanceDate.format(txn.day) },
+                    title = txn.title,
+                    typeLabel = txn.type.label,
+                    categoryName = categories[txn.categoryId] ?: Catalog.category(txn.categoryId).name,
+                    walletName = wallets[txn.walletId] ?: "?",
+                    amount = txn.amount,
+                    type = txn.type,
+                ))
+            }
         }
-
-        val totalIncome = filtered.filter { it.type == TxType.INCOME }.sumOf { it.amount }
-        val totalExpense = filtered.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
 
         return ExportReport(
             title = title,

@@ -147,6 +147,71 @@ private class FakeSharedGroupRepository :
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelTest {
+    @Test fun deletionRequiresServerAcknowledgmentAndSameAccountBeforeLocalErase() = runTest {
+        val auth = FakeAuth()
+        auth.session.value = Session("first", "An", "an@example.com")
+        var erased = false
+        var called = 0
+        val removal = object : com.example.myapp.data.AccountRemoval {
+            override suspend fun request(uid: String, password: String) {
+                called++
+                if (called == 1) throw java.io.IOException()
+            }
+            override suspend fun eraseLocal(uid: String): Boolean {
+                erased = true
+                return true
+            }
+        }
+        val store = androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(scope = backgroundScope) {
+            error("Không đọc cài đặt khi yêu cầu xóa")
+        }
+        val vm = com.example.myapp.ui.viewmodel.AccountViewModel(
+            FakeFinance(), auth, com.example.myapp.data.SettingsRepository(store), removal,
+        )
+        vm.requestDeletion("test")
+        assertFalse(vm.deletionSent)
+        vm.eraseLocal { error("Không được xóa khi chưa nhận yêu cầu") }
+        assertFalse(erased)
+        vm.requestDeletion("test")
+        vm.requestDeletion("test")
+        assertTrue(vm.deletionSent)
+        assertEquals(2, called)
+        auth.session.value = Session("second", "B", "b@example.com")
+        vm.eraseLocal { error("Không được xóa nhầm tài khoản") }
+        assertFalse(erased)
+    }
+
+    @Test fun walletMonthOnlyCountsCurrentMonthAndBothTransferDirections() {
+        val repo = FakeFinance()
+        val vm = WalletDetailViewModel(repo, "cash", false)
+        val d = repo.data.value.copy(txns = listOf(
+            com.example.myapp.data.Txn(1, "Thu", "salary", "cash", null, 20, TxType.INCOME, 20250131),
+            com.example.myapp.data.Txn(2, "Đến", "transfer", "other", "cash", 50, TxType.TRANSFER, 20250201),
+            com.example.myapp.data.Txn(3, "Đi", "transfer", "cash", "other", 12, TxType.TRANSFER, 20250202),
+        ))
+        assertEquals(WalletDetailViewModel.Month(50, 12, 2), vm.month(d, 20250210))
+    }
+
+    @Test fun rejectsWholeKeyOrPasteWhenAmountTooLong() = runTest {
+        val repo = FakeFinance()
+        val form = AddTxnViewModel(repo, TxType.INCOME)
+        form.onAmount("1234567890")
+        form.onAmount(com.example.myapp.ui.padInput(form.amount, "000"))
+        assertEquals("1234567890", form.amount)
+        assertFalse(form.save())
+        val move = com.example.myapp.ui.viewmodel.WalletMoveViewModel(repo, "cash", false)
+        repeat(10) { move.key("1") }
+        move.key("000")
+        assertEquals(1111111111L, move.amount)
+        assertEquals(com.example.myapp.ui.viewmodel.AMOUNT_LIMIT_MESSAGE, move.error(repo.data.value))
+        val wallet = com.example.myapp.ui.viewmodel.AddWalletViewModel(repo)
+        wallet.name = "Ví"
+        wallet.onBalanceText("1000000000000")
+        assertFalse(wallet.save())
+        wallet.onBalanceText("1000")
+        assertTrue(wallet.save())
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 

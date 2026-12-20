@@ -105,12 +105,11 @@ import com.example.myapp.ui.viewmodel.OnlineExpenseViewModel
 import com.example.myapp.data.SharedGroup
 import com.example.myapp.data.Transfer
 import com.example.myapp.data.summary
-import com.example.myapp.data.shareOf
+import com.example.myapp.data.isSettled
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import com.example.myapp.data.DebtSummary
 import com.example.myapp.data.canLeave
-import com.example.myapp.data.canRemove
 import com.example.myapp.data.fits
 import com.example.myapp.data.allows
 import androidx.compose.material.icons.rounded.GroupAdd
@@ -413,7 +412,7 @@ fun JoinGroupScreen() {
 /** Trả về thời gian hiện tại và tự cập nhật đúng lúc mã/yêu cầu sớm nhất hết hạn. */
 @Composable
 private fun rememberClockUntilNextExpiry(invites: List<GroupInvite>): Long {
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var now by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
     val nextExpiry = invites.filter { it.isActiveAt(now) }.minOfOrNull { it.expiresAtMillis() }
     LaunchedEffect(nextExpiry) {
         now = System.currentTimeMillis()
@@ -520,17 +519,15 @@ private fun OnlineGroupContent(
     val bookReady = book.error == null && book.uid == uid
 
     // Khoản chi đã hủy vẫn được giữ trên máy chủ để đối soát, nhưng không hiện nữa.
-    val rows = if (bookReady) book.rows.filterNot { it.voided } else emptyList()
+    val rows = remember(bookReady, book.rows) { if (bookReady) book.rows.filterNot { it.voided } else emptyList() }
 
     var debt by remember(group, book) { mutableStateOf<DebtSummary?>(null) }
-    var myShare by remember(group, book) { mutableStateOf<Long?>(null) }
+    val myShare = debt?.shares?.get(uid) ?: if (debt != null) 0L else null
     var failed by remember(group, book) { mutableStateOf(false) }
     LaunchedEffect(group, book) {
         if (bookReady) {
             // Công nợ và phần của bạn cùng tính ở luồng nền để không làm giật màn hình
-            val (summary, share) = withContext(Dispatchers.Default) { book.summary(group) to book.shareOf(group, uid) }
-            debt = summary
-            myShare = share
+            debt = withContext(Dispatchers.Default) { book.summary(group) }
             failed = debt == null
         }
     }
@@ -703,6 +700,7 @@ private fun MemberBalances(
     val me = state.viewerUid
     var renaming by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
+    var reporting by remember { mutableStateOf<String?>(null) }
 
     fun name(id: String) = book.names[id]?.takeIf { it.isNotBlank() } ?: "Thành viên · ${id.takeLast(6)}"
 
@@ -741,12 +739,17 @@ private fun MemberBalances(
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         if (id == me && !group.deleting) {
                             AppIconButton(Icons.Rounded.Edit, "Đổi tên của bạn", { renaming = true })
-                        } else if (group.isOwner(me) && id != me && group.isMember(id) && !group.deleting) {
+                        } else if (id != me && group.isMember(id) && !group.deleting) {
                             var menu by remember { mutableStateOf(false) }
                             AppIconButton(Icons.Rounded.MoreVert, "Tùy chọn cho ${name(id)}", { menu = true })
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                val removable = book.canRemove(group, id)
                                 DropdownMenuItem(
+                                    text = { Text("Báo cáo vi phạm") },
+                                    enabled = !vm.busy,
+                                    onClick = { menu = false; reporting = id }
+                                )
+                                val removable = book.isSettled(id, summary.balances)
+                                if (group.isOwner(me)) DropdownMenuItem(
                                     text = {
                                         Column {
                                             Text("Mời ra khỏi nhóm")
@@ -767,6 +770,21 @@ private fun MemberBalances(
                 }
             }
         }
+    }
+
+    reporting?.let { target ->
+        AlertDialog(
+            onDismissRequest = { reporting = null },
+            title = { Text("Báo cáo thành viên?") },
+            text = { Text("Gửi mã nhóm và mã thành viên " + book.label(target) + " để người quản lý xem xét.") },
+            confirmButton = {
+                TextButton(enabled = !vm.busy, onClick = {
+                    reporting = null
+                    vm.flag(book, "member", target)
+                }) { Text("Gửi báo cáo") }
+            },
+            dismissButton = { TextButton(onClick = { reporting = null }) { Text("Hủy") } },
+        )
     }
 
     if (renaming) {
@@ -821,6 +839,12 @@ private fun ExpenseDetailDialog(
                 Text("Trả tiền: ${book.label(row.paidBy)}", color = c.text)
                 Text("Chia cho: " + row.participants.joinToString { book.label(it) }, color = c.text)
                 Text("Người ghi: ${book.label(row.author)}", color = c.textMuted)
+                if (row.author != book.uid && !group.deleting) {
+                    ConfirmAction("Báo cáo vi phạm", "Gửi mã nhóm và mã khoản chi để người quản lý xem xét.", vm) {
+                        vm.flag(book, "expense", row.id)
+                        close()
+                    }
+                }
                 if (row.canVoid(group, book.uid) && !group.deleting) {
                     ConfirmAction(
                         "Hủy khoản chi",
@@ -1032,15 +1056,16 @@ private fun DebtPanel(
 ) {
     val c = AppTheme.colors
     var history by rememberSaveable { mutableStateOf(false) }
-    var limit by rememberSaveable { mutableStateOf(5) }
+    var limit by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(5) }
 
     fun line(t: Transfer) = "${book.label(t.from)} → " + "${book.label(t.to)} · " + t.amount.vnd()
     fun sentence(t: Transfer) = "${book.label(t.from)} trả ${book.label(t.to)} ${t.amount.vnd()}"
 
-    val pending = book.payments.filter { it.status in listOf("pending", "undo") }
-    val waiting = pending.flatMap { listOf(it.transfer.from, it.transfer.to) }.toSet()
+    val (pending, done) = remember(book.payments) {
+        book.payments.partition { it.status == "pending" || it.status == "undo" }
+    }
+    val waiting = remember(pending) { pending.flatMap { listOf(it.transfer.from, it.transfer.to) }.toSet() }
     val missing = result.balances.any { (id, v) -> v != 0L && !group.isMember(id) }
-    val done = book.payments.filter { it.status !in listOf("pending", "undo") }
 
     AppCard(radius = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

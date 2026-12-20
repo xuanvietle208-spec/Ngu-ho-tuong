@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -113,10 +113,10 @@ fun AddTxnScreen(initial: TxType) {
     }
     val amountColor = when (t) { TxType.EXPENSE -> c.expense; TxType.INCOME -> c.income; TxType.TRANSFER -> c.text }
 
-    val config = LocalConfiguration.current
-    val shortScreen = config.screenHeightDp < 500
+    val window = LocalWindowInfo.current.containerDpSize
+    val shortScreen = window.height < 500.dp
     // Rộng từ 840dp, hoặc rộng từ 560dp mà thấp (điện thoại nằm ngang): chia hai khung.
-    val twoPane = config.screenWidthDp >= 840 || (config.screenWidthDp >= 560 && shortScreen)
+    val twoPane = window.width >= 840.dp || (window.width >= 560.dp && shortScreen)
     // Điện thoại nằm ngang mở bàn phím chữ: bàn phím chiếm gần hết chiều cao, nên tạm ẩn
     // tiêu đề, nút Lưu và khung số tiền để ô đang gõ không bị che.
     val typingOnShort = imeOpen && shortScreen
@@ -228,7 +228,7 @@ fun AddTxnScreen(initial: TxType) {
                 if (!typingOnShort) Column(Modifier.width(if (shortScreen) 340.dp else 400.dp).fillMaxHeight()) {
                     Column(Modifier.weight(1f).then(closeKeyboardsOnTap).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 4.dp)) { amountBlock() }
                     if (!shortScreen) AppButton("Lưu giao dịch", save, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
-                    if (showPad) NumberPad(keyHeight = when { config.screenHeightDp < 400 -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
+                    if (showPad) NumberPad(keyHeight = when { window.height < 400.dp -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
                 }
             }
         } else {

@@ -13,6 +13,10 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.myapp.data.Txn
+import com.example.myapp.data.toDb
+import com.example.myapp.data.toRow
+import com.example.myapp.domain.FinanceData
 import java.security.MessageDigest
 
 // Cột `pos` giữ nguyên thứ tự phần tử trong danh sách giao diện.
@@ -104,6 +108,69 @@ abstract class DataDao {
     @Transaction
     open suspend fun load() = DbData(wallets(), txns(), budgets(), goals(), groups(), members(), expenses(), paid(), categories())
 
+    @Query("SELECT MIN(pos) FROM txns") abstract suspend fun firstPosition(): Int?
+    @Query("SELECT pos FROM txns WHERE id = :id") abstract suspend fun positionOf(id: Long): Int?
+    @Query("DELETE FROM txns WHERE id = :id") abstract suspend fun deleteTxn(id: Long): Int
+
+    // Chỉ ghi các bảng thay đổi. Giữ số dư và lịch sử trong cùng một giao dịch SQLite.
+    @Transaction
+    open suspend fun saveChanges(before: FinanceData, after: FinanceData) {
+        if (before.groups != after.groups) return replaceAll(after.toDb())
+        if (before.wallets != after.wallets) {
+            val old = before.wallets
+            val removed = old.any { w -> after.wallets.none { it.id == w.id } }
+            if (removed) clearWallets()
+            putWallets(after.wallets.mapIndexedNotNull { i, w ->
+                if (!removed && w == old.getOrNull(i)) null
+                else WalletEntity(w.id, i, w.name, w.balance, w.iconKey)
+            })
+        }
+        if (before.txns !== after.txns) saveTransactions(before.txns, after.txns)
+        if (before.budgets != after.budgets) {
+            clearBudgets()
+            putBudgets(after.budgets.mapIndexed { i, b -> BudgetEntity(b.categoryId, i, b.limit) })
+        }
+        if (before.goals != after.goals) {
+            clearGoals()
+            putGoals(after.goals.mapIndexed { i, g -> GoalEntity(i, g.name, g.target, g.saved) })
+        }
+        if (before.categories != after.categories) {
+            clearCategories()
+            putCategories(after.categories.mapIndexed { i, c ->
+                CategoryEntity(c.id, i, c.name, c.type.name, c.iconKey, c.colorHex)
+            })
+        }
+    }
+
+    // pos chỉ cần giữ thứ tự. Chèn đầu và xóa không đánh lại số hàng nghìn dòng cũ.
+    private suspend fun saveTransactions(old: List<Txn>, rows: List<Txn>) {
+        val added = rows.size - old.size
+        if (added > 0 && old.indices.all { old[it] == rows[it + added] }) {
+            val start = (firstPosition() ?: 0).toLong() - added
+            if (start >= Int.MIN_VALUE) {
+                putTxns(List(added) { rows[it].toRow(start.toInt() + it) })
+                return
+            }
+        }
+        if (added == -1) {
+            val i = rows.indices.firstOrNull { rows[it] != old[it] } ?: rows.size
+            if ((i until rows.size).all { rows[it] == old[it + 1] }) {
+                check(deleteTxn(old[i].id) == 1)
+                return
+            }
+        }
+        if (added == 0) {
+            val i = rows.indices.firstOrNull { rows[it] != old[it] } ?: return
+            if (old[i].id == rows[i].id && (i + 1 until rows.size).all { rows[it] == old[it] }) {
+                putTxns(listOf(rows[i].toRow(checkNotNull(positionOf(rows[i].id)))))
+                return
+            }
+        }
+        // Khôi phục, sắp xếp lại hoặc ghi bù nhiều kỳ.
+        clearTxns()
+        putTxns(rows.mapIndexed { i, t -> t.toRow(i) })
+    }
+
     @Transaction
     open suspend fun replaceAll(d: DbData) {
         clearWallets(); clearTxns(); clearBudgets(); clearGoals(); clearGroups(); clearMembers(); clearExpenses(); clearPaid(); clearCategories()
@@ -186,8 +253,6 @@ abstract class DataDatabase : RoomDatabase() {
     abstract fun dao(): DataDao
 
     companion object {
-        private val open = HashMap<String, DataDatabase>()
-
         internal fun databaseName(uid: String): String {
             require(uid.isNotBlank()) {
                 "Firebase UID không được để trống"
@@ -204,9 +269,7 @@ abstract class DataDatabase : RoomDatabase() {
             return "finance_uid_$hash.db"
         }
 
-        @Synchronized
-        fun forUser(context: Context, uid: String): DataDatabase =
-            open.getOrPut(uid) { build(context, databaseName(uid)) }
+        fun forUser(context: Context, uid: String): DataDatabase = build(context, databaseName(uid))
 
         internal fun build(context: Context, fileName: String): DataDatabase =
             Room.databaseBuilder(context.applicationContext, DataDatabase::class.java, fileName)

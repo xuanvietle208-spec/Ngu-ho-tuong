@@ -14,6 +14,9 @@ import com.example.myapp.domain.FinanceDate
 import com.example.myapp.domain.postDueTransactions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class BackupTask { Checking, Backup, Restore }
 
@@ -21,6 +24,7 @@ enum class BackupTask { Checking, Backup, Restore }
 class BackupViewModel(
     private val finance: FinanceRepository,
     private val backup: BackupRepository,
+    private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     val data = finance.data
 
@@ -81,19 +85,19 @@ class BackupViewModel(
      */
     fun askBackup() {
         if (busy) return
-        // Dữ liệu trên máy hỏng thì không sao lưu, kẻo thay mất bản sao lưu đang tốt.
-        BackupCodec.problemOf(finance.data.value)?.let {
-            message = null
-            error = "Dữ liệu trên máy không hợp lệ nên chưa thể sao lưu: $it"
-            return
+        // Kiểm tra trước cả bước xác nhận. Repository kiểm tra lại ảnh chụp thực tế khi tải lên.
+        val snapshot = finance.data.value
+        launchTask(BackupTask.Checking, onDone = {
+            if (error == null && checked) {
+                val existing = info
+                if (existing == null) startBackup(replacing = null) else overwriteTarget = existing
+            }
+        }) {
+            val problem = withContext(worker) { BackupCodec.problemOf(snapshot) }
+            if (problem != null) {
+                error = "Dữ liệu trên máy không hợp lệ nên chưa thể sao lưu: $problem"
+            } else if (!checked) checkLatest()
         }
-        if (!checked) {
-            // Chưa biết trên cloud có gì: kiểm tra trước, xong mới quyết định.
-            launchTask(BackupTask.Checking, onDone = { if (checked) askBackup() }) { checkLatest() }
-            return
-        }
-        val existing = info
-        if (existing == null) startBackup(replacing = null) else overwriteTarget = existing
     }
 
     fun cancelOverwrite() {
@@ -139,7 +143,7 @@ class BackupViewModel(
                         // Nhóm chia tiền nằm trên Firestore riêng nên giữ nguyên.
                         // Chỉ báo thành công sau khi Room đã lưu xong.
                         // Ghi bù trong cùng lần khôi phục để lỗi Room hoàn tác cả lịch và số dư.
-                        val ready = restored.postDueTransactions(FinanceDate.today())
+                        val ready = withContext(worker) { restored.postDueTransactions(FinanceDate.today()) }
                         finance.updateAndAwait { ready.copy(groups = it.groups) }
                         val extra = ready.txns.size - restored.txns.size
                         message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví vào máy." +

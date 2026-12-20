@@ -8,6 +8,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import com.example.myapp.ui.screens.TermsCheck
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.myapp.data.Settings
@@ -62,6 +68,24 @@ class MainShortcutsTest {
         compose.onNodeWithText("Thêm chi").performClick()
         compose.onNodeWithText("Giao dịch mới").assertExists()
         compose.onNodeWithContentDescription("Quét hóa đơn").assertDoesNotExist()
+    }
+
+    @Test fun openingPoliciesDoesNotConsent() {
+        var changed = false
+        compose.setContent {
+            MyAppTheme(darkTheme = false) { TermsCheck(false, { changed = true }, false) }
+        }
+        for (link in listOf("Điều khoản sử dụng", "Chính sách quyền riêng tư")) {
+            val label = compose.onNodeWithText("Tôi đồng ý", substring = true, useUnmergedTree = true)
+            val results = mutableListOf<TextLayoutResult>()
+            label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.first()
+            val point = layout.getBoundingBox(layout.layoutInput.text.text.indexOf(link) + 2).center
+            label.performTouchInput { click(point) }
+            compose.onNodeWithText(link).assertExists()
+            compose.onNodeWithText("Đóng").performClick()
+            compose.runOnIdle { assertEquals(false, changed) }
+        }
     }
 
     @Test fun themeDialogOffersAllThreeChoices() {

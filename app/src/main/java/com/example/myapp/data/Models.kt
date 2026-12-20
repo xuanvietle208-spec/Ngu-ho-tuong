@@ -207,7 +207,9 @@ data class Group(
     }
 
     // Số dư từng người: dương = được nhận lại, âm = còn nợ
-    fun balances(): Map<String, Long> {
+    fun balances(): Map<String, Long> = calculateBalances(null)
+
+    internal fun calculateBalances(totals: MutableMap<String, Long>?): Map<String, Long> {
 
         // Khởi tạo số dư của từng thành viên
         val balances = members
@@ -229,6 +231,7 @@ data class Group(
 
             // Trừ phần chi phí của từng thành viên
             for ((memberId, share) in shares) {
+                if (totals != null) totals[memberId] = (totals[memberId] ?: 0L) + share
 
                 balances[memberId] =
                     balances.getValue(memberId) - share
@@ -265,8 +268,9 @@ data class Group(
     }
 
     // Gợi ý thanh toán tối thiểu số giao dịch
-    fun suggestions(): List<Transfer> {
-        val b = balances()
+    fun suggestions(): List<Transfer> = suggestions(balances())
+
+    internal fun suggestions(b: Map<String, Long>): List<Transfer> {
         val debtors = b.entries.filter { it.value < 0 }.sortedBy { it.value }.map { it.key to -it.value }.toMutableList()
         val creditors = b.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }.toMutableList()
         val res = mutableListOf<Transfer>()
