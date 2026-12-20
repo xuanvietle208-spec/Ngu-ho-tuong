@@ -287,12 +287,26 @@ fun WalletDetailScreen(id: String, openSettings: Boolean) {
         val can = vm.canDelete(data)
         AlertDialog(
             onDismissRequest = { vm.deleting = false },
-            title = { Text(if (can) "Xóa ví ${w.name}?" else "Chưa xóa được ví") },
+            title = { Text(if (can) "Xóa ví ${w.name}?" else "Chưa thể xóa ví") },
             text = {
-                Text(
-                    if (can) "Ví sẽ bị xóa khỏi danh sách. Không thể hoàn tác."
-                    else "Ví đang có ${txns.size} giao dịch. Hãy xóa các giao dịch đó trước để giữ lịch sử chính xác.",
-                )
+                if (can) {
+                    Text("Ví sẽ bị xóa khỏi danh sách. Không thể hoàn tác.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().background(c.container, RoundedCornerShape(16.dp)).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(w.name, style = AppType.bodyBold, color = c.text)
+                            Text(
+                                w.balance.vnd(), style = AppType.titleScreen,
+                                color = if (w.balance < 0) c.expense else c.text,
+                            )
+                            Text("${txns.size} giao dịch", style = AppType.body, color = c.textMuted)
+                        }
+                        Text("Chỉ có thể xóa ví khi số dư bằng 0 đ và ví không có giao dịch.")
+                    }
+                }
             },
             confirmButton = {
                 if (can) TextButton({ if (vm.delete()) nav.pop() }) { Text("Xóa", color = c.expense) }
