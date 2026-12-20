@@ -139,7 +139,6 @@ import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
 import com.example.myapp.ui.AppCard
 import com.example.myapp.ui.AppChip
-import com.example.myapp.ui.AppFab
 import com.example.myapp.ui.AppIconButton
 import com.example.myapp.ui.AppProgress
 import com.example.myapp.ui.BtnStyle
@@ -191,10 +190,6 @@ fun MainScreen() {
                     else -> AccountScreen()
                 }
             }
-        }
-        val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-        when (nav.tab) {
-            2 -> AppFab({ nav.push(Route.AddTxn()) }, fabMod, "Thêm giao dịch")
         }
     }
     @Composable
@@ -885,7 +880,7 @@ fun TransactionsScreen() {
         // Mỗi giao dịch là một mục có khóa riêng: chỉ dựng phần đang thấy, và dòng dời chỗ mượt khi thêm, xóa, lọc
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "hero") { AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
