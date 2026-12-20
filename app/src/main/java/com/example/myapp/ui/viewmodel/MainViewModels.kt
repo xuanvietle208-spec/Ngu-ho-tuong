@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.myapp.data.AccountRemoval
 import com.example.myapp.data.AuthRepository
 import com.example.myapp.data.FinanceExporter
 import com.example.myapp.data.FinanceRepository
@@ -378,6 +379,7 @@ class AccountViewModel(
     private val finance: FinanceRepository,
     private val auth: AuthRepository,
     private val settingsRepo: SettingsRepository,
+    private val removal: AccountRemoval,
 ) : ViewModel() {
     val data = finance.data
     val name get() = auth.session.value?.name.orEmpty()
@@ -391,8 +393,56 @@ class AccountViewModel(
 
     suspend fun setDarkMode(on: Boolean?) = settingsRepo.setDarkMode(on)
 
+    private var requestedUid by mutableStateOf<String?>(null)
+    val deletionSent get() = requestedUid != null
+    var requestingDeletion by mutableStateOf(false)
+        private set
+    var deletionError by mutableStateOf<String?>(null)
+        private set
+
+    fun requestDeletion(password: String) {
+        if (requestingDeletion || loggingOut || deletionSent || password.isEmpty()) return
+        val uid = auth.session.value?.uid ?: return
+        requestingDeletion = true
+        deletionError = null
+        viewModelScope.launch {
+            try {
+                removal.request(uid, password)
+                if (auth.session.value?.uid == uid) requestedUid = uid
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                deletionError = "Chưa gửi được yêu cầu. Hãy kiểm tra mật khẩu và kết nối rồi thử lại."
+            } finally {
+                requestingDeletion = false
+            }
+        }
+    }
+
+    fun eraseLocal(onDone: (Boolean) -> Unit) {
+        val uid = requestedUid ?: return
+        if (loggingOut || requestingDeletion || auth.session.value?.uid != uid) return
+        loggingOut = true
+        viewModelScope.launch {
+            val erased = try {
+                removal.eraseLocal(uid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (auth.session.value != null) {
+                    deletionError = "Chưa xóa được dữ liệu trên máy."
+                    return@launch
+                }
+                false
+            } finally {
+                loggingOut = false
+            }
+            onDone(erased)
+        }
+    }
+
     fun logout(onDone: () -> Unit) {
-        if (loggingOut) return
+        if (loggingOut || requestingDeletion) return
 
         loggingOut = true
         logoutError = null

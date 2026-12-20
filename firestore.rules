@@ -10,6 +10,34 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Yêu cầu riêng theo UID, chỉ quản trị viên xử lý qua môi trường tin cậy.
+    match /accountDeletionRequests/{uid} {
+      function validRequest(d) {
+        return d.keys().hasOnly(['requestedAt','status'])
+            && d.requestedAt == request.time && d.status == 'pending'
+            && request.auth.token.auth_time is int
+            && request.auth.token.auth_time * 1000 >= request.time.toMillis() - 300000;
+      }
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && validRequest(request.resource.data);
+    }
+
+    // Mỗi người chỉ có một báo cáo cho một thành viên hoặc khoản chi trong nhóm.
+    match /moderationReports/{uid}/groups/{groupId}/flags/{flagId} {
+      function validFlag(d) {
+        let group = get(/databases/$(database)/documents/sharedGroups/$(groupId)).data;
+        return d.keys().hasOnly(['type','target','createdAt']) && d.createdAt == request.time
+            && d.target is string && d.target.size() <= 128 && d.target.matches('^[^/]+$')
+            && flagId == d.type + '_' + d.target && uid in group.memberUids
+            && !('deletingAt' in group)
+            && ((d.type == 'member' && d.target != uid && d.target in group.memberUids)
+                || (d.type == 'expense'
+                    && get(/databases/$(database)/documents/sharedGroups/$(groupId)/expenses/$(d.target)).data.author != uid));
+      }
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && validFlag(request.resource.data);
+    }
+
     // Kiểm tra mã mời còn hạn 10 phút
     function fresh(invite) {
       return request.time

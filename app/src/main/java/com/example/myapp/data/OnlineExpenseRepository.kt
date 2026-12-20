@@ -181,6 +181,17 @@ class OnlineExpenseRepository(
         }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }
 
+    suspend fun flag(groupId: String, reporter: String, type: String, target: String) {
+        val ref = db.collection("moderationReports").document(reporter)
+            .collection("groups").document(groupId).collection("flags").document(type + "_" + target)
+        db.runTransaction { tx ->
+            if (!tx.get(ref).exists()) {
+                tx.set(ref, mapOf("type" to type, "target" to target, "createdAt" to FieldValue.serverTimestamp()))
+            }
+            Unit
+        }.await()
+    }
+
     suspend fun rename(
         id: String,
         uid: String,

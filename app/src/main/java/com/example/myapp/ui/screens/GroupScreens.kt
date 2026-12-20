@@ -700,6 +700,7 @@ private fun MemberBalances(
     val me = state.viewerUid
     var renaming by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
+    var reporting by remember { mutableStateOf<String?>(null) }
 
     fun name(id: String) = book.names[id]?.takeIf { it.isNotBlank() } ?: "Thành viên · ${id.takeLast(6)}"
 
@@ -738,12 +739,17 @@ private fun MemberBalances(
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         if (id == me && !group.deleting) {
                             AppIconButton(Icons.Rounded.Edit, "Đổi tên của bạn", { renaming = true })
-                        } else if (group.isOwner(me) && id != me && group.isMember(id) && !group.deleting) {
+                        } else if (id != me && group.isMember(id) && !group.deleting) {
                             var menu by remember { mutableStateOf(false) }
                             AppIconButton(Icons.Rounded.MoreVert, "Tùy chọn cho ${name(id)}", { menu = true })
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                val removable = book.isSettled(id, summary.balances)
                                 DropdownMenuItem(
+                                    text = { Text("Báo cáo vi phạm") },
+                                    enabled = !vm.busy,
+                                    onClick = { menu = false; reporting = id }
+                                )
+                                val removable = book.isSettled(id, summary.balances)
+                                if (group.isOwner(me)) DropdownMenuItem(
                                     text = {
                                         Column {
                                             Text("Mời ra khỏi nhóm")
@@ -764,6 +770,21 @@ private fun MemberBalances(
                 }
             }
         }
+    }
+
+    reporting?.let { target ->
+        AlertDialog(
+            onDismissRequest = { reporting = null },
+            title = { Text("Báo cáo thành viên?") },
+            text = { Text("Gửi mã nhóm và mã thành viên " + book.label(target) + " để người quản lý xem xét.") },
+            confirmButton = {
+                TextButton(enabled = !vm.busy, onClick = {
+                    reporting = null
+                    vm.flag(book, "member", target)
+                }) { Text("Gửi báo cáo") }
+            },
+            dismissButton = { TextButton(onClick = { reporting = null }) { Text("Hủy") } },
+        )
     }
 
     if (renaming) {
@@ -818,6 +839,12 @@ private fun ExpenseDetailDialog(
                 Text("Trả tiền: ${book.label(row.paidBy)}", color = c.text)
                 Text("Chia cho: " + row.participants.joinToString { book.label(it) }, color = c.text)
                 Text("Người ghi: ${book.label(row.author)}", color = c.textMuted)
+                if (row.author != book.uid && !group.deleting) {
+                    ConfirmAction("Báo cáo vi phạm", "Gửi mã nhóm và mã khoản chi để người quản lý xem xét.", vm) {
+                        vm.flag(book, "expense", row.id)
+                        close()
+                    }
+                }
                 if (row.canVoid(group, book.uid) && !group.deleting) {
                     ConfirmAction(
                         "Hủy khoản chi",

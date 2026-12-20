@@ -31,6 +31,27 @@ const anon = env.unauthenticatedContext().firestore();
 const B = (db, id = 'b1') => doc(db, 'users/alice/backups/' + id);
 const I = (db, col, i, id = 'b1') => doc(db, `users/alice/backups/${id}/${col}/${i}`);
 
+const recent = env.authenticatedContext('alice', {auth_time: Math.floor(Date.now()/1000)}).firestore();
+const stale = env.authenticatedContext('alice', {auth_time: 10}).firestore();
+const removal = db => doc(db,'accountDeletionRequests/alice');
+const request = {status:'pending', requestedAt:serverTimestamp()};
+await t('cần xác thực gần đây để yêu cầu xóa', () => assertFails(setDoc(removal(stale),request)));
+await t('không ghi thêm email', () => assertFails(setDoc(removal(recent),{...request,email:'a'})));
+await t('ghi yêu cầu xóa cho chính mình', () => assertSucceeds(setDoc(removal(recent),request)));
+await t('không sửa trạng thái yêu cầu', () => assertFails(updateDoc(removal(recent),{status:'done'})));
+await t('người khác không đọc yêu cầu', () => assertFails(getDoc(removal(bob))));
+await env.withSecurityRulesDisabled(async ctx => {
+  const db=ctx.firestore();
+  await setDoc(doc(db,'sharedGroups/demo'),{memberUids:['alice','bob']});
+  await setDoc(doc(db,'sharedGroups/demo/expenses/lunch'),{author:'bob'});
+});
+const flag = (db, uid, type, target) => doc(db,'moderationReports/'+uid+'/groups/demo/flags/'+type+'_'+target);
+const flagData = (type,target) => ({type,target,createdAt:serverTimestamp()});
+await t('báo cáo khoản chi', () => assertSucceeds(setDoc(flag(alice,'alice','expense','lunch'),flagData('expense','lunch'))));
+await t('báo cáo thành viên', () => assertSucceeds(setDoc(flag(alice,'alice','member','bob'),flagData('member','bob'))));
+await t('giữ kín báo cáo', () => assertFails(getDoc(flag(bob,'alice','member','bob'))));
+await t('không báo cáo thành viên lạ', () => assertFails(setDoc(flag(alice,'alice','member','xyz'),flagData('member','xyz'))));
+await t('không báo cáo sai người gửi', () => assertFails(setDoc(flag(bob,'alice','member','alice'),flagData('member','alice'))));
 console.log('Meta');
 await t('chủ tạo meta uploading', () => assertSucceeds(setDoc(B(alice), meta())));
 await t('người khác không tạo được meta của alice', () => assertFails(setDoc(B(bob, 'b9'), meta())));

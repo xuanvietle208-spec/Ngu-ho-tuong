@@ -147,6 +147,40 @@ private class FakeSharedGroupRepository :
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelTest {
+    @Test fun deletionRequiresServerAcknowledgmentAndSameAccountBeforeLocalErase() = runTest {
+        val auth = FakeAuth()
+        auth.session.value = Session("first", "An", "an@example.com")
+        var erased = false
+        var called = 0
+        val removal = object : com.example.myapp.data.AccountRemoval {
+            override suspend fun request(uid: String, password: String) {
+                called++
+                if (called == 1) throw java.io.IOException()
+            }
+            override suspend fun eraseLocal(uid: String): Boolean {
+                erased = true
+                return true
+            }
+        }
+        val store = androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(scope = backgroundScope) {
+            error("Không đọc cài đặt khi yêu cầu xóa")
+        }
+        val vm = com.example.myapp.ui.viewmodel.AccountViewModel(
+            FakeFinance(), auth, com.example.myapp.data.SettingsRepository(store), removal,
+        )
+        vm.requestDeletion("test")
+        assertFalse(vm.deletionSent)
+        vm.eraseLocal { error("Không được xóa khi chưa nhận yêu cầu") }
+        assertFalse(erased)
+        vm.requestDeletion("test")
+        vm.requestDeletion("test")
+        assertTrue(vm.deletionSent)
+        assertEquals(2, called)
+        auth.session.value = Session("second", "B", "b@example.com")
+        vm.eraseLocal { error("Không được xóa nhầm tài khoản") }
+        assertFalse(erased)
+    }
+
     @Test fun walletMonthOnlyCountsCurrentMonthAndBothTransferDirections() {
         val repo = FakeFinance()
         val vm = WalletDetailViewModel(repo, "cash", false)

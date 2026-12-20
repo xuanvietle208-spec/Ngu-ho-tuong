@@ -459,6 +459,11 @@ class OnlineExpenseViewModel(
         "Đã cập nhật trạng thái thanh toán."
     }
 
+    fun flag(book: ExpenseBook, type: String, target: String) = submit(book.uid) {
+        repo.flag(id, book.uid, type, target)
+        "Đã ghi nhận báo cáo vi phạm."
+    }
+
     fun voidExpense(
         group: SharedGroup,
         book: ExpenseBook,

@@ -44,6 +44,10 @@ class AppContainer(context: Context) {
         )
     }
 
+    val accountRemoval by lazy {
+        com.example.myapp.data.FirebaseAccountRemoval(context.applicationContext, auth, firestore)
+    }
+
     val backup: BackupRepository by lazy {
         FirestoreBackupRepository(
             firestore = firestore,

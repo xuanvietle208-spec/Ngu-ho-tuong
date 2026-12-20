@@ -1071,11 +1071,14 @@ fun AccountScreen(darkMode: Boolean?, hide: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val lock = com.example.myapp.LocalAppLock.current
-    val vm = appViewModel { AccountViewModel(finance, auth, settings) }
+    val vm = appViewModel { AccountViewModel(finance, auth, settings, accountRemoval) }
     val data by vm.data.collectAsStateWithLifecycle()
     val today = rememberToday()
     val monthCount = remember(data, today) { data.forMonth(today).txns.size }
     val writes = financeWrites()
+    val context = LocalContext.current
+    var policy by remember { mutableStateOf<Policy?>(null) }
+    var showDeletion by rememberSaveable { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }
     val chev: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted) }
     Column(Modifier.fillMaxSize()) {
@@ -1111,6 +1114,13 @@ fun AccountScreen(darkMode: Boolean?, hide: Boolean) {
             }
             Spacer(Modifier.height(8.dp))
 
+            AppCard(padding = 0.dp) {
+                ListRow(Icons.Rounded.Flag, "Điều khoản sử dụng", "Quy tắc sử dụng và chia sẻ", Tone.Plain, { policy = Policy.TERMS }, chev)
+                ListRow(Icons.Rounded.Lock, "Quyền riêng tư", "Cách lưu và xử lý dữ liệu", Tone.Plain, { policy = Policy.PRIVACY }, chev)
+            }
+            TextButton(onClick = { showDeletion = true }, enabled = !vm.loggingOut) {
+                Text("Yêu cầu xóa tài khoản", color = c.expense)
+            }
             vm.logoutError?.let { message ->
                 Text(
                     text = message,
@@ -1135,6 +1145,13 @@ fun AccountScreen(darkMode: Boolean?, hide: Boolean) {
                 icon = Icons.AutoMirrored.Rounded.Logout,
                 loading = vm.loggingOut,
             )
+        }
+    }
+    policy?.let { PolicyDialog(it) { policy = null } }
+    if (showDeletion) {
+        DeletionDialog(vm, close = { showDeletion = false }) { erased ->
+            if (!erased) Toast.makeText(context, "Đã đăng xuất nhưng chưa xóa được dữ liệu trên máy.", Toast.LENGTH_LONG).show()
+            nav.reset(Route.Login)
         }
     }
     if (showTheme) {
