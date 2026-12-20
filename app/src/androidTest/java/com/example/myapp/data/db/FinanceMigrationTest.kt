@@ -1,5 +1,12 @@
 package com.example.myapp.data.db
 
+import com.example.myapp.data.TxType
+import com.example.myapp.data.Txn
+import com.example.myapp.data.Wallet
+import com.example.myapp.data.toDb
+import com.example.myapp.data.toModel
+import com.example.myapp.domain.FinanceData
+import kotlin.system.measureNanoTime
 import android.content.Context
 import android.database.sqlite.SQLiteException
 import androidx.room.RoomDatabase
@@ -98,6 +105,54 @@ class FinanceMigrationTest {
     @Test fun legacyV3ToV4() = runBlocking {
         seed(3, users = true, categories = true)
         AppDatabase.build(context, fileName).withDatabase { checkData(it.dao(), customCategory = true) }
+    }
+
+    @Test fun incrementalWritesMatchFullSnapshot() = runBlocking {
+        DataDatabase.build(context, fileName).withDatabase { db ->
+            val dao = db.dao()
+            for (n in listOf(1_000, 10_000)) {
+                val before = FinanceData(
+                    wallets = listOf(Wallet("cash", "Ví", 100, "cash")),
+                    txns = List(n) { Txn(it.toLong(), "Thu", "salary", "cash", amount = 1L, type = TxType.INCOME, day = 20240101) },
+                )
+                val after = before.addTxn("Thu", 50L, TxType.INCOME, "salary", "cash", day = 20240102)
+                val full = mutableListOf<Long>()
+                val delta = mutableListOf<Long>()
+                repeat(4) {
+                    dao.replaceAll(before.toDb())
+                    val a = measureNanoTime { dao.replaceAll(after.toDb()) }
+                    dao.replaceAll(before.toDb())
+                    val b = measureNanoTime { dao.saveChanges(before, after) }
+                    if (it > 0) { full.add(a); delta.add(b) }
+                }
+                android.util.Log.i("RoomPerf", "n=$n fullUs=" + full.sorted()[1] / 1000 + " deltaUs=" + delta.sorted()[1] / 1000)
+                assertEquals(after, dao.load().toModel())
+                val edited = after.updateTxnDay(10, 20240102)
+                dao.saveChanges(after, edited)
+                val deleted = edited.deleteTxn(edited.txns[25])
+                dao.saveChanges(edited, deleted)
+                assertEquals(deleted, dao.load().toModel())
+                val restored = before.copy(txns = before.txns.reversed())
+                dao.saveChanges(deleted, restored)
+                assertEquals(restored, dao.load().toModel())
+            }
+        }
+    }
+
+    @Test fun walletRollsBackIfIncrementalInsertFails() = runBlocking {
+        DataDatabase.build(context, fileName).withDatabase { db ->
+            val before = FinanceData(wallets = listOf(Wallet("cash", "Ví", 100, "cash")))
+            db.dao().replaceAll(before.toDb())
+            db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER reject_txn BEFORE INSERT ON txns BEGIN SELECT RAISE(ABORT, 'test'); END"
+            )
+            try {
+                db.dao().saveChanges(before, before.addTxn("Thu", 10L, TxType.INCOME, "salary", "cash"))
+                fail("Phải trả lỗi")
+            } catch (_: SQLiteException) {
+                assertEquals(before, db.dao().load().toModel())
+            }
+        }
     }
 
     @Test fun failedInsertDoesNotEraseExistingRows() = runBlocking {
