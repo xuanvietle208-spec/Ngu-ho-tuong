@@ -2,6 +2,8 @@
 
 package com.example.myapp.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import com.example.myapp.ui.PastelBadge
 import com.example.myapp.ui.pastelFor
@@ -136,13 +138,15 @@ private fun MemberAvatar(name: String, index: Int) {
 @Composable
 private fun GroupAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
     val c = AppTheme.colors
-    Row(
-        modifier.heightIn(min = 48.dp).clip(CircleShape).background(c.card).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    // Icon trên, chữ dưới như ba nút ở trang chủ: nhãn dài không bị cắt trên màn hẹp
+    Column(
+        modifier.heightIn(min = 72.dp).clip(RoundedCornerShape(22.dp)).background(c.card).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, tint = c.primary, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = AppType.labelLarge, color = c.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, tint = c.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = AppType.labelLarge, color = c.primary, textAlign = TextAlign.Center)
     }
 }
 
@@ -245,9 +249,9 @@ fun GroupsScreen() {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionHeader("Nhóm trực tuyến")
             // Hai việc chính của nhóm trực tuyến đặt ngang hàng, nền trắng như các nút ở trang chủ
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GroupAction(Icons.Rounded.GroupAdd, "Tạo nhóm", Modifier.weight(1f), vm::openOnlineGroupDialog)
-                GroupAction(Icons.Rounded.QrCodeScanner, "Nhập mã mời", Modifier.weight(1f)) { nav.push(Route.JoinGroup) }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GroupAction(Icons.Rounded.GroupAdd, "Tạo nhóm", Modifier.weight(1f).fillMaxHeight(), vm::openOnlineGroupDialog)
+                GroupAction(Icons.Rounded.QrCodeScanner, "Nhập mã mời", Modifier.weight(1f).fillMaxHeight()) { nav.push(Route.JoinGroup) }
             }
             inbox.error?.let { Notice(it, error = true) }
             inviteVm.message?.let { Notice(it) }
