@@ -575,11 +575,23 @@ fun DayPickerDialog(
 
 /** Ô hiển thị số tiền (nhập bằng bàn phím số bên dưới hoặc thanh kéo). */
 @Composable
-fun AmountBox(text: String, isError: Boolean, color: Color = AppTheme.colors.text, big: Boolean = false) {
+fun AmountBox(
+    text: String,
+    isError: Boolean,
+    color: Color = AppTheme.colors.text,
+    big: Boolean = false,
+    focused: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     val c = AppTheme.colors
     Box(
         Modifier.fillMaxWidth().heightIn(min = if (big) 72.dp else 56.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
-            .border(if (isError) 1.5.dp else 1.dp, if (isError) c.expense else c.outline, RoundedCornerShape(16.dp))
+            .border(
+                if (isError || focused) 1.5.dp else 1.dp,
+                when { isError -> c.expense; focused -> c.primary; else -> c.outline },
+                RoundedCornerShape(16.dp),
+            )
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Nhập số tiền", onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) { Text(text, style = if (big) AppType.amountL else AppType.titleCard, color = color, maxLines = 1) }
