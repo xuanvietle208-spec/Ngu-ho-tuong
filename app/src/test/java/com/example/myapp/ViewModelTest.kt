@@ -147,6 +147,37 @@ private class FakeSharedGroupRepository :
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelTest {
+    @Test fun walletMonthOnlyCountsCurrentMonthAndBothTransferDirections() {
+        val repo = FakeFinance()
+        val vm = WalletDetailViewModel(repo, "cash", false)
+        val d = repo.data.value.copy(txns = listOf(
+            com.example.myapp.data.Txn(1, "Thu", "salary", "cash", null, 20, TxType.INCOME, 20250131),
+            com.example.myapp.data.Txn(2, "Đến", "transfer", "other", "cash", 50, TxType.TRANSFER, 20250201),
+            com.example.myapp.data.Txn(3, "Đi", "transfer", "cash", "other", 12, TxType.TRANSFER, 20250202),
+        ))
+        assertEquals(WalletDetailViewModel.Month(50, 12, 2), vm.month(d, 20250210))
+    }
+
+    @Test fun rejectsWholeKeyOrPasteWhenAmountTooLong() = runTest {
+        val repo = FakeFinance()
+        val form = AddTxnViewModel(repo, TxType.INCOME)
+        form.onAmount("1234567890")
+        form.onAmount(com.example.myapp.ui.padInput(form.amount, "000"))
+        assertEquals("1234567890", form.amount)
+        assertFalse(form.save())
+        val move = com.example.myapp.ui.viewmodel.WalletMoveViewModel(repo, "cash", false)
+        repeat(10) { move.key("1") }
+        move.key("000")
+        assertEquals(1111111111L, move.amount)
+        assertEquals(com.example.myapp.ui.viewmodel.AMOUNT_LIMIT_MESSAGE, move.error(repo.data.value))
+        val wallet = com.example.myapp.ui.viewmodel.AddWalletViewModel(repo)
+        wallet.name = "Ví"
+        wallet.onBalanceText("1000000000000")
+        assertFalse(wallet.save())
+        wallet.onBalanceText("1000")
+        assertTrue(wallet.save())
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 

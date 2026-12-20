@@ -457,7 +457,7 @@ fun toneFor(t: Txn): Tone = when {
 
 /** List item M3 3 phần cho một giao dịch: icon tròn, tiêu đề + dòng phụ, số tiền. */
 @Composable
-fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.categories, onClick: () -> Unit = {}) {
+fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.categories, hide: Boolean = false, onClick: () -> Unit = {}) {
     val c = AppTheme.colors
     val cat = categories.firstOrNull { it.id == t.categoryId } ?: Catalog.category(t.categoryId)
     fun walletName(id: String) = wallets.firstOrNull { it.id == id }?.name ?: "?"
@@ -486,7 +486,7 @@ fun TxnRow(t: Txn, wallets: List<Wallet>, categories: List<Category> = Catalog.c
                     style = AppType.caption, color = if (waiting) c.expense else c.primary)
             }
         }
-        Text(amountText, style = AppType.bodyBold, color = amountColor)
+        Text(if (hide) "••••" else amountText, style = AppType.bodyBold, color = if (hide) c.textMuted else amountColor)
     }
 }
 
@@ -643,7 +643,7 @@ fun padInput(current: String, key: String): String = when (key) {
     "⌫" -> current.dropLast(1)
     "000" -> if (current.isEmpty()) "" else current + "000"
     else -> if (current.isEmpty() && key == "0") "" else current + key
-}.take(12)
+}
 
 /** Lưới danh mục 4 cột: hình tròn màu nhạt, đang chọn có vòng xanh bao ngoài và nhãn xanh. */
 @Composable

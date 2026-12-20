@@ -58,8 +58,10 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
     private val availableBalance
         get() = selectedWallet?.balance ?: 0L
 
+    private var tooLong by mutableStateOf(false)
     val amountError: String?
         get() {
+            if (tooLong) return AMOUNT_LIMIT_MESSAGE
             if (!tried) return null
             return when {
                 amountValue <= 0 -> "Số tiền phải lớn hơn 0"
@@ -90,7 +92,11 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
         categories.firstOrNull()?.let { categoryId = it.id }
     }
 
-    fun onAmount(value: String) { amount = digits(value) }
+    fun onAmount(value: String) {
+        val input = digits(value)
+        tooLong = input.length > 12
+        if (!tooLong) amount = input
+    }
 
     /** Trả về true nếu đã lưu. */
     suspend fun save(): Boolean {

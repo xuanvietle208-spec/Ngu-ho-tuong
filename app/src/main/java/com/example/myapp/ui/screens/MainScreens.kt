@@ -202,7 +202,7 @@ fun MainScreen(display: Settings) {
                     1 -> ReportScreen { openTransactions(search = false) }
                     2 -> TransactionsScreen(transactions)
                     3 -> GroupsScreen()
-                    else -> AccountScreen(display.darkMode)
+                    else -> AccountScreen(display.darkMode, display.hideBalance)
                 }
             }
         }
@@ -392,7 +392,7 @@ fun OverviewScreen(hide: Boolean, openTransactions: (Boolean) -> Unit) {
                     SectionHeader("Ngân sách tháng $currentMonth", "Xem tất cả") { nav.push(Route.Plan()) }
                     AppCard {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            for (status in budgets) BudgetRow(status)
+                            for (status in budgets) BudgetRow(status, hide)
                         }
                     }
                 }
@@ -412,7 +412,7 @@ fun OverviewScreen(hide: Boolean, openTransactions: (Boolean) -> Unit) {
                     SectionHeader("Giao dịch gần đây", "Xem tất cả") { openTransactions(false) }
                     AppCard(padding = 0.dp) {
                         Spacer(Modifier.height(4.dp))
-                        recent.forEach { TxnRow(it, data.wallets, data.effectiveCategories) }
+                        recent.forEach { TxnRow(it, data.wallets, data.effectiveCategories, hide) }
                         Spacer(Modifier.height(4.dp))
                     }
                 }
@@ -473,7 +473,7 @@ private fun ServiceItem(icon: ImageVector, label: String, modifier: Modifier, on
 }
 
 @Composable
-fun BudgetRow(budget: BudgetStatus) {
+fun BudgetRow(budget: BudgetStatus, hide: Boolean = false) {
     val c = AppTheme.colors
     val (cat, limit, used) = budget
     val ratio = budget.ratio
@@ -509,11 +509,11 @@ fun BudgetRow(budget: BudgetStatus) {
             Icon(cat.icon, null, tint = c.primary, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
                 Text(cat.name, style = AppType.bodyBold, color = c.text)
-                Text("${used.vnd().removeSuffix(" đ")} / ${limit.vnd()}", style = AppType.label, color = c.textMuted, maxLines = 1)
+                Text(if (hide) "••••" else "${used.vnd().removeSuffix(" đ")} / ${limit.vnd()}", style = AppType.label, color = c.textMuted, maxLines = 1)
             }
-            Text(status, style = AppType.labelMedium, color = statusColor)
+            if (!hide) Text(status, style = AppType.labelMedium, color = statusColor)
         }
-        AppProgress(ratio)
+        if (!hide) AppProgress(ratio)
     }
 }
 
@@ -1067,7 +1067,7 @@ internal fun DeficitDialog(txn: Txn, wallet: Wallet, onCancel: () -> Unit, onDel
 
 // ---------------- S17 Tài khoản ----------------
 @Composable
-fun AccountScreen(darkMode: Boolean?) {
+fun AccountScreen(darkMode: Boolean?, hide: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val lock = com.example.myapp.LocalAppLock.current
@@ -1093,13 +1093,13 @@ fun AccountScreen(darkMode: Boolean?) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeroStat(Icons.Rounded.AccountBalanceWallet, "Tổng số dư · ${data.wallets.size} ví", data.totalBalance.vnd(), Modifier.weight(1f))
+                    HeroStat(Icons.Rounded.AccountBalanceWallet, "Tổng số dư · ${data.wallets.size} ví", if (hide) "••••••" else data.totalBalance.vnd(), Modifier.weight(1f))
                     HeroStat(Icons.AutoMirrored.Rounded.ReceiptLong, "Giao dịch tháng ${FinanceDate.month(today)}", monthCount.toString(), Modifier.weight(1f))
                 }
             }
             Text("Tài chính", style = AppType.titleCard, color = c.text, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             AppCard(padding = 0.dp) {
-                ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
+                ListRow(Icons.Rounded.AccountBalanceWallet, "Ví và tài khoản", "${data.wallets.size} ví · ${if (hide) "••••••" else data.totalBalance.vnd()}", Tone.Plain, { nav.push(Route.Wallets) }, chev)
                 ListRow(Icons.Rounded.Category, "Danh mục", "${data.effectiveCategories.size} danh mục", Tone.Plain, { nav.push(Route.Categories) }, chev)
                 ListRow(Icons.Rounded.Savings, "Kế hoạch", "Ngân sách và mục tiêu", Tone.Plain, { nav.push(Route.Plan()) }, chev)
                 ListRow(Icons.Rounded.CloudUpload, "Sao lưu dữ liệu", "Lưu lên đám mây và khôi phục", Tone.Plain, { nav.push(Route.Backup) }, chev)
