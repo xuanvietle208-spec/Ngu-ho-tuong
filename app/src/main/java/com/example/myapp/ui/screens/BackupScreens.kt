@@ -95,6 +95,7 @@ fun BackupScreen() {
                 onClick = { vm.askBackup() },
                 enabled = !vm.busy,
                 icon = Icons.Rounded.CloudUpload,
+                loading = vm.task == BackupTask.Backup,
             )
             AppButton(
                 text = if (vm.task == BackupTask.Restore) "Đang khôi phục..." else "Khôi phục từ bản sao lưu",
@@ -102,6 +103,7 @@ fun BackupScreen() {
                 enabled = !vm.busy && info != null,
                 style = BtnStyle.Secondary,
                 icon = Icons.Rounded.CloudDownload,
+                loading = vm.task == BackupTask.Restore,
             )
             if (!vm.checked && !vm.busy) {
                 AppButton("Kiểm tra lại", { vm.refresh() }, style = BtnStyle.Text)

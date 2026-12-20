@@ -1,5 +1,12 @@
 package com.example.myapp.ui.screens
 
+import com.example.myapp.ui.selectColor
+import com.example.myapp.ui.animatedRatio
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import com.example.myapp.ui.EnterMotion
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.IntrinsicSize
 import android.content.Intent
 import android.widget.Toast
@@ -174,12 +181,16 @@ fun MainScreen() {
     val nav = LocalNav.current
     val wide = com.example.myapp.ui.isWideScreen()
     val body: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
-        when (nav.tab) {
-            0 -> OverviewScreen()
-            1 -> ReportScreen()
-            2 -> TransactionsScreen()
-            3 -> GroupsScreen()
-            else -> AccountScreen()
+        key(nav.tab) {
+            EnterMotion(0, 150) {
+                when (nav.tab) {
+                    0 -> OverviewScreen()
+                    1 -> ReportScreen()
+                    2 -> TransactionsScreen()
+                    3 -> GroupsScreen()
+                    else -> AccountScreen()
+                }
+            }
         }
         val fabMod = Modifier.align(Alignment.BottomEnd).padding(16.dp)
         when (nav.tab) {
@@ -670,7 +681,7 @@ fun ReportScreen() {
                                 Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)).background(c.primaryTint)) {
                                     if (item.amount > 0L) {
                                         Box(
-                                            Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).height(8.dp)
+                                            Modifier.fillMaxWidth(animatedRatio(ratio.coerceIn(0f, 1f))).height(8.dp)
                                                 .clip(RoundedCornerShape(8.dp)).background(c.primary),
                                         )
                                     }
@@ -813,7 +824,7 @@ private fun ChartToggle(icon: ImageVector, desc: String, on: Boolean, onClick: (
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.RadioButton, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(if (on) c.primaryDeep else Color.Transparent), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(selectColor(if (on) c.primaryDeep else c.primaryDeep.copy(alpha = 0f))), contentAlignment = Alignment.Center) {
             Icon(icon, desc, tint = if (on) c.primary else c.textMuted, modifier = Modifier.size(20.dp))
         }
     }
@@ -871,8 +882,13 @@ fun TransactionsScreen() {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Tất cả", "Chi tiêu", "Thu nhập", "Chuyển ví", "Lặp tháng").forEachIndexed { i, s -> AppChip(s, vm.filter == i) { vm.filter = i } }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
+        // Mỗi giao dịch là một mục có khóa riêng: chỉ dựng phần đang thấy, và dòng dời chỗ mượt khi thêm, xóa, lọc
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "hero") { AppCard(fill = c.hero, radius = 28.dp, padding = 20.dp) {
                 Text("Tháng $currentMonth · ${monthData.txns.size} giao dịch", style = AppType.labelLarge, color = c.onHero)
                 Text(
                     if (remaining >= 0) "Còn lại ${remaining.vnd()}" else "Thâm hụt ${(-remaining).vnd()}",
@@ -883,24 +899,26 @@ fun TransactionsScreen() {
                     HeroStat(Icons.Rounded.SouthWest, "Thu", monthData.monthIncome.vndSigned(true), Modifier.weight(1f))
                     HeroStat(Icons.Rounded.NorthEast, "Chi", monthData.monthExpense.vndSigned(false), Modifier.weight(1f))
                 }
-            }
+            } }
             if (vm.filter == 4) {
-                Text("Chọn giao dịch gốc để xem kỳ tới hoặc dừng lịch lặp.", style = AppType.body, color = c.textMuted)
+                item(key = "repeat-hint") {
+                    Text("Chọn giao dịch gốc để xem kỳ tới hoặc dừng lịch lặp.", style = AppType.body, color = c.textMuted, modifier = Modifier.animateItem())
+                }
             }
-            if (list.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (list.isEmpty()) item(key = "empty") {
+                Column(Modifier.animateItem().fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ReceiptLong, null, tint = c.outlineStrong, modifier = Modifier.size(48.dp))
                     Text("Chưa có giao dịch phù hợp", style = AppType.titleCard, color = c.text)
                     Text("Thử đổi bộ lọc hoặc thêm giao dịch mới.", style = AppType.body, color = c.textMuted)
                 }
             }
             list.groupBy { it.day }.forEach { (day, items) ->
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)) {
+                item(key = "day:$day") { Row(Modifier.animateItem().fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)) {
                     Text(Catalog.dayLabel(day), style = AppType.bodyBold, color = c.primary, modifier = Modifier.weight(1f))
                     val sum = items.sumOf { if (it.type == TxType.INCOME) it.amount else if (it.type == TxType.EXPENSE) -it.amount else 0L }
                     Text(if (sum >= 0) sum.vndSigned(true) else (-sum).vndSigned(false), style = AppType.labelMedium, color = c.textMuted)
-                }
-                items.forEach { t -> AppCard(radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) { vm.selectedTxn = t } } }
+                } }
+                items(items, key = { "txn:${it.id}" }) { t -> AppCard(Modifier.animateItem(), radius = 20.dp, padding = 0.dp) { TxnRow(t, data.wallets, data.effectiveCategories) { vm.selectedTxn = t } } }
             }
         }
     }
@@ -1041,7 +1059,8 @@ fun AccountScreen() {
                 },
                 enabled = !vm.loggingOut,
                 style = BtnStyle.Danger,
-                icon = Icons.AutoMirrored.Rounded.Logout
+                icon = Icons.AutoMirrored.Rounded.Logout,
+                loading = vm.loggingOut,
             )
         }
     }

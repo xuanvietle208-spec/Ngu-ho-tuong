@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.Edit
 import com.example.myapp.ui.AppChip
 import com.example.myapp.ui.AppField
 import com.example.myapp.ui.SectionHeader
+import com.example.myapp.ui.Spinner
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.icon
@@ -171,14 +172,14 @@ private fun GroupCard(name: String, subtitle: String, onClick: () -> Unit, foote
 
 /** Dòng thông báo trạng thái: nền xanh nhạt, hoặc nền đỏ nhạt khi là lỗi. */
 @Composable
-private fun Notice(text: String, error: Boolean = false, icon: ImageVector = Icons.Rounded.Info) {
+private fun Notice(text: String, error: Boolean = false, icon: ImageVector = Icons.Rounded.Info, loading: Boolean = false) {
     val c = AppTheme.colors
     val (bg, fg) = if (error) c.errorContainer to c.onErrorContainer else c.primaryDeep to c.onDeep
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg).padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
+        if (loading) Spinner(fg) else Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
         Text(text, style = AppType.body, color = fg)
     }
 }
@@ -280,7 +281,7 @@ fun GroupsScreen() {
             inviteVm.message?.let { Notice(it) }
             when (val state = onlineState) {
                 SharedGroupsState.SignedOut -> Notice("Đăng nhập để dùng nhóm trực tuyến.")
-                SharedGroupsState.Loading -> Notice("Đang tải nhóm…")
+                SharedGroupsState.Loading -> Notice("Đang tải nhóm…", loading = true)
                 SharedGroupsState.WaitingForServer -> Notice("Đang chờ kết nối máy chủ…", icon = Icons.Rounded.CloudOff)
                 is SharedGroupsState.Error -> Notice(state.message, error = true)
                 is SharedGroupsState.Success -> {

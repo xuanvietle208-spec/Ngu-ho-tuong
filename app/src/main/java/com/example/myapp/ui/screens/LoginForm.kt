@@ -1,5 +1,6 @@
 package com.example.myapp.ui.screens
 
+import com.example.myapp.ui.Spinner
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -170,7 +171,7 @@ fun LoginField(
  * và một ô tròn mờ chứa mũi tên → sát mép phải.
  */
 @Composable
-fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
     val shape = CircleShape
     Box(
         modifier.fillMaxWidth().heightIn(min = 54.dp).alpha(if (enabled) 1f else 0.38f)
@@ -186,7 +187,7 @@ fun LoginButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
             contentAlignment = Alignment.Center,
         ) {
             // Mũi tên vẽ bằng vector (không dùng ký tự "→") để luôn nằm chính giữa vòng tròn, không lệch theo dòng chữ của phông.
-            Image(painterResource(R.drawable.login_ic_arrow), null, Modifier.size(20.dp))
+            if (loading) Spinner(Color.White) else Image(painterResource(R.drawable.login_ic_arrow), null, Modifier.size(20.dp))
         }
     }
 }
