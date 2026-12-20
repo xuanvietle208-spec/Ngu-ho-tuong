@@ -245,11 +245,11 @@ fun AddTxnScreen(initial: TxType) {
                         Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
                         formBlock()
                     }
-                    if (shortScreen && !typingOnShort) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp))
+                    if (shortScreen && !typingOnShort) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).then(closeKeyboardsOnTap))
                 }
                 if (!typingOnShort) Column(Modifier.width(if (shortScreen) 340.dp else 400.dp).fillMaxHeight()) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 4.dp)) { amountBlock() }
-                    if (!shortScreen) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
+                    Column(Modifier.weight(1f).then(closeKeyboardsOnTap).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 4.dp)) { amountBlock() }
+                    if (!shortScreen) AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
                     if (showPad) NumberPad(keyHeight = when { config.screenHeightDp < 400 -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
                 }
             }
@@ -259,7 +259,7 @@ fun AddTxnScreen(initial: TxType) {
                 amountBlock()
                 formBlock()
             }
-            AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp))
+            AppButton("Lưu giao dịch", { if (vm.save()) nav.pop() }, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
             // Bàn phím số riêng cho ô số tiền; không hiện cùng lúc với bàn phím hệ thống (nhập ghi chú).
             if (showPad) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
         }
