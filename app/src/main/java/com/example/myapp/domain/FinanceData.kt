@@ -41,6 +41,9 @@ enum class BudgetLevel {
     EXCEEDED
 }
 
+/** Ví bị trừ khi hoàn tác, nếu số dư sau khi xóa sẽ âm. */
+data class TxnDeletion(val txn: Txn, val deficitWallet: Wallet?)
+
 data class BudgetStatus(
     val category: Category,
     val limit: Long,
@@ -270,15 +273,30 @@ data class FinanceData(
         )
     }
 
-    /** Xóa giao dịch và hoàn lại số dư ví. */
-    fun deleteTxn(t: Txn): FinanceData {
-        if (t !in txns) return this
-        val w = when (t.type) {
+    private fun walletsAfterDeletion(t: Txn): List<Wallet> =
+        when (t.type) {
             TxType.EXPENSE -> wallets.adjust(t.walletId, t.amount)
             TxType.INCOME -> wallets.adjust(t.walletId, -t.amount)
             TxType.TRANSFER -> wallets.adjust(t.walletId, t.amount).let { l -> t.toWalletId?.let { l.adjust(it, -t.amount) } ?: l }
         }
-        return copy(txns = txns - t, wallets = w)
+
+    fun previewDeletion(txnId: Long): TxnDeletion? {
+        val txn = txns.firstOrNull { it.id == txnId } ?: return null
+        val debitedId = when (txn.type) {
+            TxType.INCOME -> txn.walletId
+            TxType.TRANSFER -> txn.toWalletId
+            TxType.EXPENSE -> null
+        }
+        val deficit = debitedId?.let { id ->
+            walletsAfterDeletion(txn).firstOrNull { it.id == id && it.balance < 0 }
+        }
+        return TxnDeletion(txn, deficit)
+    }
+
+    /** Xóa giao dịch và hoàn lại số dư ví. */
+    fun deleteTxn(t: Txn): FinanceData {
+        if (t !in txns) return this
+        return copy(txns = txns - t, wallets = walletsAfterDeletion(t))
     }
 
     fun addWallet(name: String, balance: Long, iconKey: String = "wallet") =

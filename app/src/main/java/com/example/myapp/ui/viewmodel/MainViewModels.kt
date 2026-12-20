@@ -15,6 +15,7 @@ import com.example.myapp.data.Txn
 import com.example.myapp.domain.Catalog
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.FinanceDate
+import com.example.myapp.domain.TxnDeletion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -295,7 +296,8 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
     var query by mutableStateOf("")
     var selectedTxn by mutableStateOf<Txn?>(null)
     var editingDateTxn by mutableStateOf<Txn?>(null)
-    var toDelete by mutableStateOf<Txn?>(null)
+    var deleteId by mutableStateOf<Long?>(null)
+        private set
 
     fun visible(d: FinanceData): List<Txn> {
         val type = listOf(null, TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER).getOrNull(filter)
@@ -325,9 +327,22 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
         selectedTxn = null
     }
 
-    fun confirmDelete() {
-        toDelete?.let { t -> finance.update { it.deleteTxn(t) } }
-        toDelete = null
+    fun requestDelete(txn: Txn) {
+        selectedTxn = null
+        deleteId = txn.id
+    }
+
+    fun cancelDelete() {
+        deleteId = null
+    }
+
+    fun confirmDelete(shown: TxnDeletion) {
+        if (deleteId != shown.txn.id) return
+        finance.update { current ->
+            // Nếu lịch lặp vừa làm đổi số tiền cảnh báo, chờ xác nhận lại trên số mới.
+            if (current.previewDeletion(shown.txn.id) == shown) current.deleteTxn(shown.txn) else current
+        }
+        if (data.value.txns.none { it.id == shown.txn.id }) deleteId = null
     }
 }
 

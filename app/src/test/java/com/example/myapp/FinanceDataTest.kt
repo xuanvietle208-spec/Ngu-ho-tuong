@@ -2,11 +2,15 @@ package com.example.myapp
 
 import com.example.myapp.data.SampleData
 import com.example.myapp.data.TxType
+import com.example.myapp.data.Wallet
 import com.example.myapp.data.summary
 import com.example.myapp.data.toDb
 import com.example.myapp.data.toModel
+import com.example.myapp.data.vnd
+import com.example.myapp.data.vndSigned
 import com.example.myapp.domain.FinanceData
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FinanceDataTest {
@@ -14,6 +18,40 @@ class FinanceDataTest {
     private fun FinanceData.balance(id: String) = wallets.first { it.id == id }.balance
 
     @Test fun totalBalanceOfSample() = assertEquals(18_450_000L, data.totalBalance)
+
+    @Test fun deletingSpentTransferWarnsAboutDestinationEvenWhenTotalIsPositive() {
+        val d = FinanceData(wallets = listOf(Wallet("a", "A", 100_000, "bank"), Wallet("b", "B", 0, "cash")))
+            .addTxn("Chuyển", 100_000, TxType.TRANSFER, "transfer", "a", "b")
+            .addTxn("Ăn trưa", 80_000, TxType.EXPENSE, "food", "b")
+        val transfer = d.txns.last()
+        val preview = d.previewDeletion(transfer.id)!!
+        assertEquals(Wallet("b", "B", -80_000, "cash"), preview.deficitWallet)
+        val result = d.deleteTxn(transfer)
+        assertEquals(100_000L, result.balance("a"))
+        assertEquals(-80_000L, result.balance("b"))
+        assertEquals(d.totalBalance, result.totalBalance)
+    }
+
+    @Test fun warnOnlyWhenDeletionCreatesOrDeepensADeficit() {
+        val d = FinanceData(wallets = listOf(Wallet("a", "A", 0, "cash")))
+            .addTxn("Thu", 40_000, TxType.INCOME, "gift", "a")
+        val income = d.txns.single()
+        assertNull(d.previewDeletion(income.id)!!.deficitWallet) // còn đúng 0 đ
+        val negative = d.copy(wallets = listOf(d.wallets.single().copy(balance = -20_000)))
+        assertEquals(-60_000L, negative.previewDeletion(income.id)!!.deficitWallet!!.balance)
+        val expense = income.copy(type = TxType.EXPENSE, amount = 5_000)
+        val refund = negative.copy(txns = listOf(expense))
+        assertNull(refund.previewDeletion(expense.id)!!.deficitWallet) // hoàn tiền, vẫn âm nhưng ít hơn
+        assertNull(refund.previewDeletion(9999L))
+    }
+
+    @Test fun balancesKeepMinusSignAndTransactionAmountsHaveOnlyOneSign() {
+        assertEquals("−80.000 đ", (-80_000L).vnd())
+        assertEquals("80.000 đ", 80_000L.vnd())
+        assertEquals("0 đ", 0L.vnd())
+        assertEquals("−80.000 đ", (-80_000L).vndSigned(false))
+        assertEquals("+80.000 đ", 80_000L.vndSigned(true))
+    }
 
     @Test fun expenseReducesWalletAndCanBeUndone() {
         val after = data.addTxn("Phở", 50_000, TxType.EXPENSE, "food", "cash")
