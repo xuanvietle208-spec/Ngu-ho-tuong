@@ -54,12 +54,20 @@ class FirebaseAuthRepository(private val finance: FinanceRepository) : AuthRepos
         )
     }
 
-    private suspend fun startSession(user: FirebaseUser) {
+    private suspend fun startSession(user: FirebaseUser, registered: Boolean = false): String? {
         val account = user.toSession()
-
-        finance.openUser(account)
-
+        try {
+            finance.openUser(account)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            firebase.signOut()
+            state.value = null
+            val prefix = if (registered) "Đã tạo tài khoản. " else ""
+            return prefix + "Chưa mở được dữ liệu trên máy. Hãy kiểm tra dung lượng và đăng nhập lại."
+        }
         state.value = account
+        return null
     }
 
     override suspend fun register(
@@ -96,9 +104,7 @@ class FirebaseAuthRepository(private val finance: FinanceRepository) : AuthRepos
                 )
             }
 
-            startSession(user)
-
-            null
+            startSession(user, registered = true)
 
         } catch (ex: CancellationException) {
             throw ex
@@ -125,8 +131,6 @@ class FirebaseAuthRepository(private val finance: FinanceRepository) : AuthRepos
 
             startSession(user)
 
-            null
-
         } catch (ex: CancellationException) {
             throw ex
         } catch (ex: Exception) {
@@ -136,7 +140,7 @@ class FirebaseAuthRepository(private val finance: FinanceRepository) : AuthRepos
     }
 
     override suspend fun logout() {
-        // Lưu dữ liệu tài chính trước
+        // Chờ lần ghi đang thực hiện hoàn tất trước khi đóng phiên.
         finance.closeUser()
 
         // Đăng xuất Firebase

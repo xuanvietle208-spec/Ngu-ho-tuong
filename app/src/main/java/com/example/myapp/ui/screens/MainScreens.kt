@@ -855,6 +855,7 @@ private fun SumCard(icon: ImageVector, tone: Pair<Color, Color>, value: String, 
 fun TransactionsScreen() {
     val c = AppTheme.colors
     val vm = appViewModel { TransactionsViewModel(finance) }
+    val writes = financeWrites()
     val data by vm.data.collectAsStateWithLifecycle()
     val list = vm.visible(data)
     val today = rememberToday()
@@ -938,7 +939,7 @@ fun TransactionsScreen() {
                         Text("$label · ${FinanceDate.format(due)}", style = AppType.bodyBold)
                         if (due <= today) Text("App sẽ thử lại khi số dư thay đổi.", style = AppType.body)
                         Text("Sửa ngày sẽ đặt lại lịch. Dừng lặp vẫn giữ lịch sử.", style = AppType.body)
-                        TextButton({ vm.stopSchedule(t) }) { Text("Dừng lặp hằng tháng") }
+                        TextButton({ writes.submit { vm.stopSchedule(t) } }) { Text("Dừng lặp hằng tháng") }
                     }
                 }
             },
@@ -962,14 +963,11 @@ fun TransactionsScreen() {
             initialDay = t.day,
             onDismiss = { vm.editingDateTxn = null },
             onConfirm = { newDay ->
-                vm.updateDay(t, newDay)
-
-                vm.dateError?.let {
-                    android.widget.Toast.makeText(
-                        context,
-                        it,
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                writes.submit {
+                    vm.updateDay(t, newDay)
+                    vm.dateError?.let {
+                        android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
         )
@@ -979,7 +977,7 @@ fun TransactionsScreen() {
         if (preview == null) {
             androidx.compose.runtime.LaunchedEffect(id) { vm.cancelDelete() }
         } else if (preview.deficitWallet != null) {
-            DeficitDialog(preview.txn, preview.deficitWallet, vm::cancelDelete) { vm.confirmDelete(preview) }
+            DeficitDialog(preview.txn, preview.deficitWallet, vm::cancelDelete) { writes.submit { vm.confirmDelete(preview) } }
         } else {
             val t = preview.txn
             AlertDialog(
@@ -990,7 +988,7 @@ fun TransactionsScreen() {
                     val extra = if (t.nextRepeatDay != null) " Lịch lặp cũng sẽ dừng." else ""
                     Text("Xóa “${t.title} · ${t.amount.vnd()}” và cập nhật lại số dư ví.$extra Không thể hoàn tác.")
                 },
-                confirmButton = { TextButton({ vm.confirmDelete(preview) }) { Text("Xóa", color = c.expense) } },
+                confirmButton = { TextButton({ writes.submit { vm.confirmDelete(preview) } }) { Text("Xóa", color = c.expense) } },
                 dismissButton = { TextButton(vm::cancelDelete) { Text("Hủy") } },
             )
         }

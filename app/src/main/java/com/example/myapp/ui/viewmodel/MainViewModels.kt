@@ -310,20 +310,20 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
     var dateError by mutableStateOf<String?>(null)
         private set
 
-    fun updateDay(txn: Txn, newDay: Int) {
+    suspend fun updateDay(txn: Txn, newDay: Int) {
         dateError = FinanceDate.transactionDayError(newDay)
 
         if (dateError != null) return
 
-        finance.update {
+        finance.updateAndAwait {
             it.updateTxnDay(txn.id, newDay)
         }
 
         editingDateTxn = null
     }
 
-    fun stopSchedule(txn: Txn) {
-        finance.update { data -> if (txn in data.txns) data.stopRepeating(txn.id) else data }
+    suspend fun stopSchedule(txn: Txn) {
+        finance.updateAndAwait { data -> if (txn in data.txns) data.stopRepeating(txn.id) else data }
         selectedTxn = null
     }
 
@@ -336,9 +336,9 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
         deleteId = null
     }
 
-    fun confirmDelete(shown: TxnDeletion) {
+    suspend fun confirmDelete(shown: TxnDeletion) {
         if (deleteId != shown.txn.id) return
-        finance.update { current ->
+        finance.updateAndAwait { current ->
             // Nếu lịch lặp vừa làm đổi số tiền cảnh báo, chờ xác nhận lại trên số mới.
             if (current.previewDeletion(shown.txn.id) == shown) current.deleteTxn(shown.txn) else current
         }

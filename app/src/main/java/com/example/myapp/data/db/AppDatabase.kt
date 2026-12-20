@@ -112,7 +112,22 @@ abstract class DataDao {
     }
 }
 
-// Hai database dùng chung TxnEntity nhưng có phiên bản khác nhau.
+// Hai database dùng chung bảng tài chính nhưng có số phiên bản khác nhau.
+internal class AddCategories(from: Int) : Migration(from, from + 1) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS categories (
+                id TEXT NOT NULL PRIMARY KEY,
+                pos INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                type TEXT NOT NULL,
+                iconKey TEXT NOT NULL,
+                colorHex INTEGER NOT NULL
+            )""".trimIndent()
+        )
+    }
+}
+
 internal class AddMonthlySchedule(from: Int) : Migration(from, from + 1) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE txns ADD COLUMN nextRepeatDay INTEGER")
@@ -148,11 +163,13 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "finance.db")
-                .addMigrations(MIGRATION_1_2, AddMonthlySchedule(3))
-                .fallbackToDestructiveMigration(true)
-                .build().also { instance = it }
+            instance ?: build(context, "finance.db").also { instance = it }
         }
+
+        internal fun build(context: Context, fileName: String): AppDatabase =
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, fileName)
+                .addMigrations(MIGRATION_1_2, AddCategories(2), AddMonthlySchedule(3))
+                .build()
     }
 }
 
@@ -188,19 +205,12 @@ abstract class DataDatabase : RoomDatabase() {
         }
 
         @Synchronized
-        fun forUser(context: Context, uid: String): DataDatabase {
-            return open.getOrPut(uid) {
-                val fileName = databaseName(uid)
+        fun forUser(context: Context, uid: String): DataDatabase =
+            open.getOrPut(uid) { build(context, databaseName(uid)) }
 
-                Room.databaseBuilder(
-                    context.applicationContext,
-                    DataDatabase::class.java,
-                    fileName
-                )
-                    .addMigrations(AddMonthlySchedule(2))
-                    .fallbackToDestructiveMigration(true)
-                    .build()
-            }
-        }
+        internal fun build(context: Context, fileName: String): DataDatabase =
+            Room.databaseBuilder(context.applicationContext, DataDatabase::class.java, fileName)
+                .addMigrations(AddCategories(1), AddMonthlySchedule(2))
+                .build()
     }
 }

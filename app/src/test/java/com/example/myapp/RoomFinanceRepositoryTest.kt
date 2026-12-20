@@ -6,6 +6,7 @@ import com.example.myapp.data.Txn
 import com.example.myapp.data.Wallet
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.postDueTransactions
+import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.data.Session
 import com.example.myapp.data.db.BudgetEntity
 import com.example.myapp.data.db.CategoryEntity
@@ -19,7 +20,9 @@ import com.example.myapp.data.db.PaidEntity
 import com.example.myapp.data.db.TxnEntity
 import com.example.myapp.data.db.WalletEntity
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -89,6 +92,95 @@ class RoomFinanceRepositoryTest {
     private fun newRepo(dao: MemoryDao) = RoomFinanceRepository { dao }
 
     private fun RoomFinanceRepository.walletNames() = data.value.wallets.map { it.name }
+
+    @Test fun onlyPublishAfterCommitAndSerializeQueuedChanges() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+        val before = repo.data.value
+        dao.gate = CompletableDeferred()
+        dao.entered = CompletableDeferred()
+        val first = launch { repo.updateAndAwait { it.addWallet("A", 100) } }
+        withTimeout(5000) { dao.entered.await() }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) {
+            repo.updateAndAwait { it.addWallet("B", 200) }
+        }
+        try {
+            assertEquals(before, repo.data.value)
+            assertFalse(second.isCompleted)
+        } finally {
+            dao.gate!!.complete(Unit)
+        }
+        first.join()
+        second.join()
+        assertEquals(300L, repo.data.value.totalBalance)
+        assertEquals(listOf("A", "B"), repo.walletNames().takeLast(2))
+        assertEquals(repo.walletNames(), dao.walletNames())
+    }
+
+    @Test fun failedWriteDoesNotLeakIntoNextSaveOrReopen() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+        dao.failWrites = true
+        try {
+            repo.updateAndAwait { it.addTxn("Lương", 100_000, TxType.INCOME, "salary", "cash") }
+            fail("Phải trả lỗi khi hết dung lượng")
+        } catch (_: java.io.IOException) {
+            assertEquals(0L, repo.data.value.totalBalance)
+            assertTrue(repo.data.value.txns.isEmpty())
+        }
+        dao.failWrites = false
+        repo.updateAndAwait { it.addWallet("Ví mới", 20_000) }
+        repo.closeUser()
+        repo.openUser(session)
+        assertEquals(20_000L, repo.data.value.totalBalance)
+        assertTrue(repo.data.value.txns.isEmpty())
+    }
+
+    @Test fun waitingExpenseRechecksBalanceAfterAnotherCommit() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+        repo.updateAndAwait { it.addTxn("Thu", 100_000, TxType.INCOME, "salary", "cash") }
+        val form = AddTxnViewModel(repo, TxType.EXPENSE)
+        form.onAmount("80000")
+        dao.gate = CompletableDeferred()
+        dao.entered = CompletableDeferred()
+        val first = launch {
+            repo.updateAndAwait { it.addTxn("Trả phí", 50_000, TxType.EXPENSE, "bills", "cash") }
+        }
+        withTimeout(5000) { dao.entered.await() }
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { form.save() }
+        dao.gate!!.complete(Unit)
+        first.join()
+        assertFalse(pending.await())
+        assertEquals("Số dư ví không đủ", form.amountError)
+        assertEquals(50_000L, repo.data.value.totalBalance)
+        assertEquals(50_000L, dao.stored.wallets.single().balance)
+    }
+
+    @Test fun queuedChangeCannotCrossLogout() = runBlocking {
+        val dao = MemoryDao()
+        val repo = newRepo(dao).also { it.openUser(session) }
+        dao.gate = CompletableDeferred()
+        dao.entered = CompletableDeferred()
+        val first = launch { repo.updateAndAwait { it.addWallet("A", 100) } }
+        withTimeout(5000) { dao.entered.await() }
+        val logout = launch(start = CoroutineStart.UNDISPATCHED) { repo.closeUser() }
+        val stale = async(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                repo.updateAndAwait { it.addWallet("B", 200) }
+                false
+            } catch (_: IllegalStateException) {
+                true
+            }
+        }
+        dao.gate!!.complete(Unit)
+        first.join()
+        logout.join()
+        assertTrue(stale.await())
+        assertTrue(repo.data.value.wallets.isEmpty())
+        assertTrue("A" in dao.walletNames())
+        assertFalse("B" in dao.walletNames())
+    }
 
     @Test fun monthlyScheduleAndBalanceRollBackAndRetryTogether() = runBlocking {
         val dao = MemoryDao()

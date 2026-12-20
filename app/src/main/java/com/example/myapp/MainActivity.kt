@@ -7,6 +7,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -61,6 +64,14 @@ class MainActivity : ComponentActivity() {
                 val unlockedState = rememberSaveableStateHolder()
                 if (appLock.locked) {
                     UnlockScreen(appLock)
+                } else if (appViewModel.openFailed) {
+                    AlertDialog(
+                        onDismissRequest = { finish() },
+                        title = { Text("Chưa mở được dữ liệu") },
+                        text = { Text("Kiểm tra dung lượng máy và phiên bản ứng dụng rồi thử lại. Đừng xóa dữ liệu ứng dụng.") },
+                        confirmButton = { TextButton(onClick = appViewModel::retryOpen) { Text("Thử lại") } },
+                        dismissButton = { TextButton(onClick = { finish() }) { Text("Đóng") } },
+                    )
                 } else if (appViewModel.ready) {
                     val today = rememberToday()
                     LaunchedEffect(today) {

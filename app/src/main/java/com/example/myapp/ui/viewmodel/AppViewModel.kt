@@ -51,14 +51,27 @@ class AppViewModel(
         }
     }
 
-    init {
+    var openFailed by mutableStateOf(false)
+        private set
+
+    init { loadSession() }
+
+    fun retryOpen() {
+        if (openFailed) loadSession()
+    }
+
+    private fun loadSession() {
+        openFailed = false
         viewModelScope.launch {
             try {
                 auth.session.value?.let { session ->
                     finance.openUser(session)
                 }
-            } finally {
                 ready = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                openFailed = true
             }
         }
     }
