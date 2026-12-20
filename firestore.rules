@@ -504,7 +504,8 @@ service cloud.firestore {
             && d.schema is int && d.schema in [1, 2]
             && d.createdAt is timestamp && c is map
             && c.keys().hasOnly(['wallets', 'txns', 'budgets', 'goals', 'categories'])
-            && count(c.wallets) && c.wallets > 0 && count(c.txns)
+            && count(c.wallets) && count(c.txns)
+            && (c.wallets > 0 || c.budgets > 0 || c.goals > 0 || c.categories > 0)
             && count(c.budgets) && count(c.goals) && count(c.categories);
       }
 

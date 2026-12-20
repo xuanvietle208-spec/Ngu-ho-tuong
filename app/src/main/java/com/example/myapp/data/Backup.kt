@@ -169,7 +169,9 @@ object BackupCodec {
         requireUnique("ngân sách", d.budgets.map { it.categoryId })
         requireUnique("danh mục", d.categories.map { it.id })
 
-        require(d.wallets.isNotEmpty()) { "bản sao lưu không có ví" }
+        // Ví trống cuối cùng có thể được xóa trong khi vẫn còn mục tiêu hoặc danh mục riêng.
+        require(d.wallets.isNotEmpty() || d.goals.isNotEmpty() || d.budgets.isNotEmpty() ||
+            d.categories.isNotEmpty()) { "bản sao lưu trống" }
         require(d.wallets.all { it.id.isNotBlank() && it.name.isNotBlank() }) { "ví thiếu tên hoặc mã" }
         val types = (Catalog.categories + d.categories).associate { it.id to it.type }
         require(d.categories.all { it.id.isNotBlank() && it.name.isNotBlank() }) { "danh mục không hợp lệ" }

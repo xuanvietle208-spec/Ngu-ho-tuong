@@ -69,6 +69,15 @@ class BackupCodecTest {
     @Test(expected = IllegalArgumentException::class)
     fun emptyBackupNeverReplacesWallets() { BackupCodec.decode(BackupPayload()) }
 
+    @Test fun savingsSurviveBackupAfterLastEmptyWalletIsRemoved() {
+        val d = FinanceData(wallets = listOf(Wallet("cash", "Ví", 100, "cash")))
+            .addGoal("Học phí", 500)
+            .deposit(0, "cash", 100)
+            .deleteWallet("cash")
+        assertTrue(d.wallets.isEmpty())
+        assertEquals(d, BackupCodec.decode(BackupCodec.encode(d)))
+    }
+
     @Test fun negativeWalletBalanceStillRoundTrips() {
         val d = sample.copy(wallets = sample.wallets.map { it.copy(balance = -50) })
         assertEquals(d, BackupCodec.decode(BackupCodec.encode(d)))

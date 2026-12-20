@@ -5,7 +5,7 @@
 //   npm install
 //   npm test
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, collection, getDocs } from 'firebase/firestore';
+import { runTransaction, doc, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, collection, getDocs } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 
 const env = await initializeTestEnvironment({
@@ -52,6 +52,9 @@ await t('báo cáo thành viên', () => assertSucceeds(setDoc(flag(alice,'alice'
 await t('giữ kín báo cáo', () => assertFails(getDoc(flag(bob,'alice','member','bob'))));
 await t('không báo cáo thành viên lạ', () => assertFails(setDoc(flag(alice,'alice','member','xyz'),flagData('member','xyz'))));
 await t('không báo cáo sai người gửi', () => assertFails(setDoc(flag(bob,'alice','member','alice'),flagData('member','alice'))));
+const empty = {wallets:0, txns:0, budgets:0, goals:0, categories:0};
+await t('chặn bản hoàn toàn trống', () => assertFails(setDoc(B(alice,'empty'),meta({counts:empty}))));
+await t('giữ tiết kiệm khi không còn ví', () => assertSucceeds(setDoc(B(alice,'savings'),meta({counts:{...empty,goals:1}}))));
 console.log('Meta');
 await t('chủ tạo meta uploading', () => assertSucceeds(setDoc(B(alice), meta())));
 await t('người khác không tạo được meta của alice', () => assertFails(setDoc(B(bob, 'b9'), meta())));
@@ -96,6 +99,21 @@ await t('hoàn thành và cập nhật con trỏ nguyên tử', async () => {
   batch.set(head(alice), {backupId});
   batch.update(ref, {status:'complete'});
   await assertSucceeds(batch.commit());
+});
+await t('hai máy cùng xác nhận một phiên bản, chỉ một bản hoàn tất', async () => {
+  const previous = (await getDoc(head(alice))).data().backupId;
+  const ids = ['A'.repeat(20),'B'.repeat(20)];
+  await Promise.all(ids.map(id => setDoc(B(alice,id),meta())));
+  const complete = backupId => runTransaction(alice, async tx => {
+    if ((await tx.get(head(alice))).data().backupId !== previous) return false;
+    tx.update(B(alice,backupId), {status:'complete'});
+    tx.set(head(alice), {backupId});
+    return true;
+  });
+  const successes = await Promise.all(ids.map(complete));
+  const docs = await Promise.all(ids.map(id => getDoc(B(alice,id))));
+  if (successes.filter(Boolean).length !== 1 || docs.filter(d => d.data().status === 'complete').length !== 1)
+    throw new Error('Hai thiết bị cùng ghi đè bản đã xác nhận');
 });
 console.log('Cha không tồn tại');
 await t('ghi item khi chưa có meta cha', () => assertFails(setDoc(I(alice, 'wallets', '0', 'khong-co'), item())));
