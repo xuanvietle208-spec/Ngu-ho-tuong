@@ -10,6 +10,7 @@ import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.TransactionsViewModel
+import com.example.myapp.ui.viewmodel.WalletDetailViewModel
 import com.example.myapp.ui.viewmodel.LoginViewModel
 import com.example.myapp.ui.viewmodel.RegisterViewModel
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +145,30 @@ private class FakeSharedGroupRepository :
 class ViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun walletDeletionRechecksBalanceBeforeConfirming() {
+        val repo = FakeFinance()
+        repo.data.value = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 80_000, "cash")))
+            .addGoal("Du lịch", 200_000)
+            .deposit(0, "cash", 80_000)
+        val vm = WalletDetailViewModel(repo, "cash", openSettings = false)
+        vm.deleting = true
+        assertTrue(vm.canDelete(repo.data.value))
+
+        repo.update { it.withdrawGoal(0, "cash", 80_000) }
+        val changed = repo.data.value
+        assertFalse(vm.canDelete(changed))
+        assertFalse(vm.delete())
+        assertTrue(vm.deleting)
+        assertEquals(changed, repo.data.value)
+
+        repo.update { it.deposit(0, "cash", 80_000) }
+        assertTrue(vm.delete())
+        assertFalse(vm.deleting)
+        assertFalse(vm.canDelete(repo.data.value))
+        assertTrue(repo.data.value.wallets.isEmpty())
+        assertEquals(80_000L, repo.data.value.totalAssets)
+    }
 
     @Test fun cancellingKeepsIncomeAndConfirmingAllowsNegativeBalanceAndStopsRepeat() {
         val repo = FakeFinance()

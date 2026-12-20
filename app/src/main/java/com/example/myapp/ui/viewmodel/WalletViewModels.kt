@@ -44,14 +44,15 @@ class WalletDetailViewModel(private val finance: FinanceRepository, val id: Stri
         renaming = false
     }
 
-    fun canDelete(d: FinanceData) = d.walletTxnCount(id) == 0
+    fun canDelete(d: FinanceData) = d.canDeleteWallet(id)
 
     /** Trả về true nếu đã xóa. */
     fun delete(): Boolean {
-        val before = data.value.wallets.size
+        if (!canDelete(data.value)) return false
         finance.update { it.deleteWallet(id) }
+        if (data.value.wallets.any { it.id == id }) return false
         deleting = false
-        return data.value.wallets.size < before
+        return true
     }
 }
 

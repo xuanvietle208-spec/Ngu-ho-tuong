@@ -307,8 +307,14 @@ data class FinanceData(
     /** Số giao dịch có dùng ví này (làm ví nguồn hoặc ví đích). */
     fun walletTxnCount(id: String) = txns.count { it.walletId == id || it.toWalletId == id }
 
-    /** Chỉ xóa được ví chưa có giao dịch nào, để lịch sử không bị mất tên ví. */
-    fun deleteWallet(id: String) = if (walletTxnCount(id) > 0) this else copy(wallets = wallets.filterNot { it.id == id })
+    /** Số dư ban đầu và tiền gửi vào mục tiêu có thể làm thay đổi số dư mà không tạo giao dịch. */
+    fun canDeleteWallet(id: String) =
+        wallets.firstOrNull { it.id == id }?.balance == 0L && walletTxnCount(id) == 0
+
+    fun deleteWallet(id: String): FinanceData {
+        if (!canDeleteWallet(id)) return this
+        return copy(wallets = wallets.filterNot { it.id == id })
+    }
 
     fun addCategory(
         name: String,
