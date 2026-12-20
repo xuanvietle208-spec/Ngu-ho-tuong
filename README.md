@@ -52,15 +52,6 @@ Bài tập lớn môn **Nhập môn Công nghệ phần mềm (IT3180)**, Đại
 - Khóa ứng dụng bằng khóa màn hình hoặc sinh trắc học của máy
 - Giao diện sáng, tối; hỗ trợ điện thoại và máy tính bảng
 
-### Chưa hoàn thiện
-
-| Phần | Hiện trạng |
-|---|---|
-| Quét hóa đơn | Mới là bản mẫu giao diện với dữ liệu cố định, chưa nhận dạng ảnh thật |
-| Thông báo | Nút chuông chưa có chức năng |
-| Đăng nhập Google, xóa tài khoản | Chưa làm |
-| Đồng bộ dữ liệu cá nhân | Chỉ sao lưu và khôi phục thủ công, chưa tự đồng bộ giữa các máy |
-
 ## Công nghệ
 
 | Thành phần | Sử dụng |
