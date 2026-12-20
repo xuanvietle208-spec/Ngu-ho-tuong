@@ -158,6 +158,8 @@ npm test
 
 ## Dữ liệu và bảo mật
 
+Xem [cách sao lưu, xử lý yêu cầu xóa tài khoản và báo cáo vi phạm](docs/du-lieu-va-quyen-rieng-tu.md).
+
 | Dữ liệu | Nơi lưu |
 |---|---|
 | Ví, giao dịch, ngân sách, mục tiêu, danh mục | Trên máy, mỗi tài khoản một cơ sở dữ liệu Room riêng |
