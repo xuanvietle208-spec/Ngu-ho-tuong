@@ -235,6 +235,12 @@ data class FinanceData(
         val error = FinanceDate.transactionDayError(day)
         require(error == null) { error.orEmpty() }
 
+        // Ví không tồn tại thì không ghi gì: nếu không, giao dịch vẫn được lưu mà số dư không đổi,
+        // và bản sao lưu sau đó sẽ bị từ chối vì tham chiếu tới ví không có.
+        require(wallets.any { it.id == walletId }) {
+            if (type == TxType.TRANSFER) "Ví nguồn không tồn tại" else "Ví không tồn tại"
+        }
+
         val t = Txn(
             id = nextId(),
             title = title,

@@ -165,4 +165,32 @@ class FinanceDataTest {
         assertEquals(50_000L, summary.balances["u1"])
         assertEquals(-50_000L, summary.balances["u2"])
     }
+
+    @Test fun expenseOnMissingWalletIsRejectedAndChangesNothing() {
+        val d = data
+        try {
+            d.addTxn("Phở", 50_000, TxType.EXPENSE, "food", "da-xoa")
+            org.junit.Assert.fail("phải từ chối ví không tồn tại")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("Ví không tồn tại", e.message)
+        }
+    }
+
+    @Test fun incomeOnMissingWalletIsRejected() {
+        try {
+            data.addTxn("Lương", 1_000_000, TxType.INCOME, "salary", "khong-co")
+            org.junit.Assert.fail("phải từ chối ví không tồn tại")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("Ví không tồn tại", e.message)
+        }
+    }
+
+    @Test fun transferFromMissingWalletIsRejected() {
+        try {
+            data.addTxn("Chuyển", 1, TxType.TRANSFER, "transfer", "khong-co", data.wallets.first().id)
+            org.junit.Assert.fail("phải từ chối ví nguồn không tồn tại")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("Ví nguồn không tồn tại", e.message)
+        }
+    }
 }
