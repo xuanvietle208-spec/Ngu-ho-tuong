@@ -20,14 +20,31 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import com.example.myapp.ui.AppButton
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
 
 internal val LocalAppLock = staticCompositionLocalOf<AppLock> { error("Missing app lock") }
 
+/**
+ * Trạng thái khóa của lần mở app hiện tại. Nằm trong ViewModel nên còn nguyên khi xoay màn hình,
+ * và mất khi app bị tắt hẳn; phiên mới luôn bắt đầu ở trạng thái khóa.
+ */
+internal class LockSession : ViewModel() {
+    var locked by mutableStateOf(true)
+        private set
+
+    fun lock() { locked = true }
+    fun unlock() { locked = false }
+}
+
 // Only the selected mode is stored. Android owns and verifies all credentials.
-internal class AppLock(private val activity: ComponentActivity) {
+internal class AppLock(
+    private val activity: ComponentActivity,
+    session: () -> LockSession, // ViewModel chỉ lấy được từ onCreate trở đi.
+) {
+    private val session by lazy(LazyThreadSafetyMode.NONE, session)
     private enum class Mode { OFF, DEVICE, BIOMETRIC }
     private val prefs by lazy { activity.getSharedPreferences("app_lock", Context.MODE_PRIVATE) }
     private val keyguard get() = activity.getSystemService(KeyguardManager::class.java)
@@ -35,8 +52,7 @@ internal class AppLock(private val activity: ComponentActivity) {
     val enabled get() = mode != Mode.OFF
     val biometric get() = mode == Mode.BIOMETRIC
     val supportsBiometric get() = Build.VERSION.SDK_INT >= 28
-    var locked by mutableStateOf(false)
-        private set
+    val locked get() = enabled && session.locked
     var message by mutableStateOf<String?>(null)
         private set
     private var pending by mutableStateOf<Mode?>(null)
@@ -49,7 +65,6 @@ internal class AppLock(private val activity: ComponentActivity) {
     fun initialize() {
         mode = Mode.valueOf(prefs.getString("mode", Mode.OFF.name)!!)
         secureWindow()
-        lock()
     }
 
     private fun secureWindow() {
@@ -57,9 +72,7 @@ internal class AppLock(private val activity: ComponentActivity) {
         if (enabled) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
     }
 
-    fun lock() {
-        if (enabled) locked = true
-    }
+    fun lock() = session.lock()
 
     fun dispose() {
         pending = null
@@ -141,12 +154,13 @@ internal class AppLock(private val activity: ComponentActivity) {
                 fail("Chưa lưu được cài đặt. Hãy thử lại.")
                 return
             }
+            session.unlock() // Mở phiên trước khi bật để màn khóa không hiện thoáng qua.
             mode = target
             secureWindow()
         }
         signal = null
         pending = null
-        locked = false
+        session.unlock()
         message = null
     }
 }
