@@ -7,7 +7,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.TxType
+import com.example.myapp.data.Wallet
 import com.example.myapp.domain.FinanceDate
+
+internal data class ExpenseDeficit(val wallet: Wallet, val amount: Long) {
+    val balanceAfter = wallet.balance - amount
+}
 
 // Chụp giá trị lúc nhấn Lưu. Trong khi chờ Room, lịch lặp có thể đã trừ tiền từ ví.
 internal suspend fun FinanceRepository.saveTransaction(
@@ -19,11 +24,16 @@ internal suspend fun FinanceRepository.saveTransaction(
     toWalletId: String? = null,
     day: Int = FinanceDate.today(),
     recurring: Boolean = false,
+    allowDeficit: (ExpenseDeficit) -> Boolean = { false },
 ): Boolean {
     var saved = false
     updateAndAwait { current ->
         val source = current.wallets.firstOrNull { it.id == walletId } ?: return@updateAndAwait current
-        if (type != TxType.INCOME && source.balance < amount) return@updateAndAwait current
+        if (type == TxType.TRANSFER && source.balance < amount) return@updateAndAwait current
+        if (type == TxType.EXPENSE && source.balance < amount) {
+            if (source.balance < Long.MIN_VALUE + amount) return@updateAndAwait current
+            if (!allowDeficit(ExpenseDeficit(source, amount))) return@updateAndAwait current
+        }
         saved = true
         current.addTxn(title, amount, type, categoryId, walletId, toWalletId, day, recurring)
     }
@@ -49,24 +59,25 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
     var day by mutableIntStateOf(FinanceDate.today())
     var recurring by mutableStateOf(false)
     private var tried by mutableStateOf(false)
+    internal var pendingDeficit by mutableStateOf<ExpenseDeficit?>(null)
+        private set
 
     val categories get() = finance.data.value.effectiveCategories.filter { it.type == type }
     private val amountValue get() = amount.toLongOrNull() ?: 0L
     private val selectedWallet
         get() = finance.data.value.wallets.firstOrNull { it.id == walletId }
 
-    private val availableBalance
-        get() = selectedWallet?.balance ?: 0L
-
     private var tooLong by mutableStateOf(false)
     val amountError: String?
         get() {
             if (tooLong) return AMOUNT_LIMIT_MESSAGE
             if (!tried) return null
+            val balance = selectedWallet?.balance
             return when {
                 amountValue <= 0 -> "Số tiền phải lớn hơn 0"
-                selectedWallet == null -> "Không tìm thấy ví"
-                type != TxType.INCOME && amountValue > availableBalance -> "Số dư ví không đủ"
+                balance == null -> "Không tìm thấy ví"
+                type == TxType.TRANSFER && amountValue > balance -> "Số dư ví không đủ"
+                type == TxType.EXPENSE && balance < Long.MIN_VALUE + amountValue -> "Số dư sau khi chi vượt giới hạn"
                 else -> null
             }
         }
@@ -98,8 +109,17 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
         if (!tooLong) amount = input
     }
 
-    /** Trả về true nếu đã lưu. */
-    suspend fun save(): Boolean {
+    fun cancelDeficit() {
+        pendingDeficit = null
+    }
+
+    /** Chỉ dùng một lần xác nhận cho đúng ví và khoản chi đã hiển thị. */
+    internal suspend fun save(confirmed: ExpenseDeficit? = null): Boolean {
+        if (confirmed !== pendingDeficit) return false
+        pendingDeficit = null
+        if (confirmed != null && (type != TxType.EXPENSE || walletId != confirmed.wallet.id || amountValue != confirmed.amount)) {
+            return false
+        }
         tried = true
         if (amountError != null || walletError != null || dateError != null) return false
 
@@ -126,7 +146,12 @@ class AddTxnViewModel(private val finance: FinanceRepository, initial: TxType) :
             walletId = walletId,
             toWalletId = if (transfer) toWalletId else null,
             day = day,
-            recurring = recurring
+            recurring = recurring,
+            allowDeficit = { latest ->
+                // Kiểm tra trong lượt ghi để không dùng xác nhận cũ khi số dư vừa thay đổi.
+                if (latest != confirmed) pendingDeficit = latest
+                latest == confirmed
+            },
         )
     }
 }
