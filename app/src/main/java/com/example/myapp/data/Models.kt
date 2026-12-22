@@ -72,7 +72,22 @@ data class GroupExpense(
     val paidBy: String,
     val amount: Long,
     val participants: List<String>,
+    // Phần của từng người khi chia theo số tiền; null là chia đều.
+    val shares: Map<String, Long>? = null,
 )
+
+// Các phần chia riêng phải đủ người cùng chia, đều dương và cộng lại bằng khoản chi.
+fun sharesError(amount: Long, participants: List<String>, shares: Map<String, Long>): String? {
+    if (shares.keys != participants.toSet() || shares.values.any { it <= 0L }) {
+        return "Nhập số tiền cho từng người cùng chia"
+    }
+    val left = amount - shares.values.sum()
+    return when {
+        left > 0L -> "Các phần còn thiếu ${left.vnd()} so với khoản chi"
+        left < 0L -> "Các phần vượt ${(-left).vnd()} so với khoản chi"
+        else -> null
+    }
+}
 
 data class Transfer(val from: String, val to: String, val amount: Long)
 
@@ -136,6 +151,10 @@ data class Group(
 
             if (expense.participants.any { it !in memberIds }) {
                 return "Người tham gia không thuộc nhóm"
+            }
+
+            expense.shares?.let { shares ->
+                sharesError(expense.amount, expense.participants, shares)?.let { return it }
             }
         }
 
@@ -206,6 +225,10 @@ data class Group(
         }.toMap()
     }
 
+    // Phần mỗi người phải chịu trong một khoản chi
+    private fun sharesOf(expense: GroupExpense): Map<String, Long> =
+        expense.shares ?: splitAmount(expense.amount, expense.participants)
+
     // Số dư từng người: dương = được nhận lại, âm = còn nợ
     fun balances(): Map<String, Long> = calculateBalances(null)
 
@@ -219,10 +242,7 @@ data class Group(
         // Xử lý các khoản chi
         for (expense in expenses) {
 
-            val shares = splitAmount(
-                amount = expense.amount,
-                participants = expense.participants
-            )
+            val shares = sharesOf(expense)
 
             // Người trả trước được ghi nhận số tiền đã ứng
             balances[expense.paidBy] =
@@ -256,15 +276,7 @@ data class Group(
     // Tổng chi phí thực tế của một thành viên
     fun shareOf(memberId: String): Long {
 
-        return expenses.sumOf { expense ->
-
-            val shares = splitAmount(
-                amount = expense.amount,
-                participants = expense.participants
-            )
-
-            shares[memberId] ?: 0L
-        }
+        return expenses.sumOf { expense -> sharesOf(expense)[memberId] ?: 0L }
     }
 
     // Gợi ý thanh toán tối thiểu số giao dịch

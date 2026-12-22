@@ -41,7 +41,8 @@ private fun ExpenseBook.ledger(
                     title = row.title,
                     paidBy = row.paidBy,
                     amount = row.amount,
-                    participants = row.participants
+                    participants = row.participants,
+                    shares = row.shares
                 )
         },
         paid = payments

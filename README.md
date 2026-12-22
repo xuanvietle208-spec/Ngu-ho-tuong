@@ -46,6 +46,7 @@ Bài tập lớn môn **Nhập môn Công nghệ phần mềm (IT3180)**, Đại
 - Ghi khoản chi chung, chia đều cho những người tham gia
 - Người ghi hoặc chủ nhóm hủy được khoản chi ghi sai
 - Tính ai nợ ai và gợi ý cách trả; người nhận xác nhận khoản đã trả
+- Khoản chi không chia đều: nhập số tiền riêng cho từng người
 - Đổi tên, xóa nhóm, mời thành viên ra, rời nhóm
 
 **Tài khoản và tiện ích**
