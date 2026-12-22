@@ -533,6 +533,28 @@ data class FinanceData(
         )
     }
 
+    /**
+     * Vị trí của đúng mục tiêu [goal] (so sánh cùng đối tượng, không so giá trị).
+     * Mục tiêu đã bị sửa, xóa hoặc dữ liệu được nạp lại thì không còn khớp, nên thao tác bị từ chối
+     * thay vì rơi vào mục tiêu khác đang nằm ở vị trí cũ.
+     */
+    private fun indexOfGoal(goal: Goal): Int {
+        val index = goals.indexOfFirst { it === goal }
+        require(index >= 0) { "Mục tiêu đã thay đổi, vui lòng mở lại" }
+        return index
+    }
+
+    /** Nạp tiền vào đúng mục tiêu người dùng đã chọn. */
+    fun deposit(goal: Goal, walletId: String, amount: Long): FinanceData =
+        deposit(indexOfGoal(goal), walletId, amount)
+
+    /** Rút tiền từ đúng mục tiêu người dùng đã chọn. */
+    fun withdrawGoal(goal: Goal, walletId: String, amount: Long): FinanceData =
+        withdrawGoal(indexOfGoal(goal), walletId, amount)
+
+    /** Xóa đúng mục tiêu người dùng đã chọn. */
+    fun deleteGoal(goal: Goal): FinanceData = deleteGoal(indexOfGoal(goal))
+
     fun deposit(
         goalIndex: Int,
         walletId: String,

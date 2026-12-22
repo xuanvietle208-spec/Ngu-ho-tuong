@@ -371,7 +371,7 @@ class PlanViewModel(
 
     // Xác nhận nạp tiền
     suspend fun saveDeposit(): Boolean {
-        val index = depositIndex ?: return false
+        if (depositIndex == null) return false
 
         if (depositWalletId.isBlank()) {
             depositError = "Vui lòng chọn ví"
@@ -406,24 +406,11 @@ class PlanViewModel(
 
         return try {
             finance.updateAndAwait { current ->
-                require(
-                    current.goals.getOrNull(index) === expectedGoal
-                ) {
-                    "Mục tiêu đã thay đổi, vui lòng mở lại"
-                }
-
+                // Tìm lại đúng mục tiêu đã chọn khi mở hộp thoại, không dùng vị trí cũ.
                 if (withdrawing) {
-                    current.withdrawGoal(
-                        goalIndex = index,
-                        walletId = walletId,
-                        amount = amount
-                    )
+                    current.withdrawGoal(expectedGoal, walletId, amount)
                 } else {
-                    current.deposit(
-                        goalIndex = index,
-                        walletId = walletId,
-                        amount = amount
-                    )
+                    current.deposit(expectedGoal, walletId, amount)
                 }
             }
             closeDeposit()
@@ -458,18 +445,7 @@ class PlanViewModel(
 
         return try {
 
-            finance.updateAndAwait { current ->
-
-                val index = current.goals.indexOfFirst {
-                    it === goal
-                }
-
-                require(index >= 0) {
-                    "Mục tiêu đã thay đổi, vui lòng mở lại"
-                }
-
-                current.deleteGoal(index)
-            }
+            finance.updateAndAwait { current -> current.deleteGoal(goal) }
 
             cancelDeleteGoal()
 

@@ -1562,4 +1562,41 @@ class ViewModelTest {
         assertNull(vm.pendingSaveReport)
     }
 
+
+    // ---- Nạp tiền vào mục tiêu khi danh sách thay đổi trong lúc hộp thoại đang mở ----
+
+    @Test
+    fun depositGoesToTheChosenGoalEvenIfListIsReordered() = runTest {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo, showGoals = true)
+        val laptop = repo.data.value.goals[1]
+
+        vm.openDeposit(1) // chọn "Mua laptop"
+        vm.selectDepositWallet("cash")
+        vm.onDepositAmount("100000")
+        repo.data.update { it.copy(goals = it.goals.reversed()) } // danh sách đổi thứ tự
+
+        assertTrue(vm.saveDeposit())
+
+        val goals = repo.data.value.goals
+        assertEquals(laptop.saved + 100_000, goals.first { it.name == "Mua laptop" }.saved)
+        assertEquals(SampleData.goals[0].saved, goals.first { it.name == "Quỹ du lịch Nhật" }.saved)
+    }
+
+    @Test
+    fun depositIsRefusedIfTheChosenGoalWasRemoved() = runTest {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo, showGoals = true)
+
+        vm.openDeposit(0) // chọn "Quỹ du lịch Nhật"
+        vm.selectDepositWallet("cash")
+        vm.onDepositAmount("100000")
+        repo.data.update { it.copy(goals = listOf(it.goals[1])) } // mục tiêu đã chọn bị xóa
+
+        assertFalse(vm.saveDeposit())
+
+        assertEquals("Mục tiêu đã thay đổi, vui lòng mở lại", vm.depositError)
+        assertEquals(SampleData.goals[1].saved, repo.data.value.goals.single().saved) // không nạp nhầm
+        assertEquals(SampleData.totalBalance, repo.data.value.totalBalance)
+    }
 }
