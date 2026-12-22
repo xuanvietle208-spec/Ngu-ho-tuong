@@ -1618,6 +1618,24 @@ class ViewModelTest {
         assertEquals(20261205, vm.selectedOverviewDay)
     }
 
+    @Test fun overviewKeepsEveryTransactionOfABusyMonthSoPagingOnlyAffectsDrawing() {
+        // 500 giao dịch trong tháng 12: danh sách đầy đủ, mới nhất trước; giao diện chỉ vẽ từng trang.
+        val repo = FakeFinance()
+        var d = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 0, "cash")))
+        repeat(500) { i ->
+            d = d.addTxn("g$i", 1_000L, TxType.EXPENSE, "food", "cash", day = 20261201 + i % 7)
+        }
+        repo.data.value = d
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val range = vm.overviewMonthRange(20261207)
+        val all = vm.overviewTransactions(d, range)
+        assertEquals(500, all.size)
+        assertEquals(all.sortedWith(compareByDescending<com.example.myapp.data.Txn> { it.day }.thenByDescending { it.id }), all)
+        val page = all.take(com.example.myapp.ui.viewmodel.ReportViewModel.OVERVIEW_PAGE)
+        assertEquals(30, page.size)
+        assertEquals(500_000L, all.sumOf { it.amount }) // tổng tính trên toàn bộ, không trên trang
+    }
+
     @Test fun reportViewModelCalendarBuildsValidMonthGrid() {
         val range = com.example.myapp.domain.ReportDateUtils.getRange(
             com.example.myapp.domain.ReportPeriod.MONTH,

@@ -322,6 +322,9 @@ class ReportViewModel(
 
         val calendarWeekdays = weekdays
 
+        /** Số giao dịch hiển thị mỗi lần ở tab Tổng quan; bấm "Xem thêm" để mở tiếp. */
+        const val OVERVIEW_PAGE = 30
+
         fun buildMonthCalendarCells(range: DateRange): List<Int?> {
             val year = FinanceDate.year(range.startDate)
             val month = FinanceDate.month(range.startDate)

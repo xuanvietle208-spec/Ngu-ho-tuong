@@ -893,6 +893,12 @@ private fun OverviewReportTab(
     val selectedDay = vm.overviewDay(monthRange)
     val txns = remember(data, monthRange, selectedDay) { vm.overviewTransactions(data, monthRange) }
 
+    // Màn này nằm trong khung cuộn dọc nên không dùng LazyColumn được. Tháng có hàng trăm giao dịch thì chỉ
+    // vẽ từng trang; tổng thu/chi bên dưới vẫn tính trên toàn bộ giao dịch.
+    var shownCount by remember(monthRange, selectedDay) { androidx.compose.runtime.mutableIntStateOf(ReportViewModel.OVERVIEW_PAGE) }
+    val shown = remember(txns, shownCount) { txns.take(shownCount) }
+    val hasMore = txns.size > shown.size
+
     val dayIncome = remember(txns) { txns.filter { it.type == TxType.INCOME }.sumOf { it.amount } }
     val dayExpense = remember(txns) { txns.filter { it.type == TxType.EXPENSE }.sumOf { it.amount } }
 
@@ -1004,8 +1010,9 @@ private fun OverviewReportTab(
             }
         } else {
             AppCard(radius = 20.dp, padding = 0.dp) {
-                txns.forEach { t -> TxnRow(t, data.wallets, data.effectiveCategories) }
+                shown.forEach { t -> TxnRow(t, data.wallets, data.effectiveCategories) }
             }
+            if (hasMore) LoadMoreButton(txns.size - shown.size) { shownCount += ReportViewModel.OVERVIEW_PAGE }
         }
     } else {
         SectionHeader("Chi tiêu & thu nhập trong tháng", "Xem tất cả") { onShowAll() }
@@ -1020,7 +1027,7 @@ private fun OverviewReportTab(
                 )
             }
         } else {
-            txns.groupBy { it.day }.forEach { (day, items) ->
+            shown.groupBy { it.day }.forEach { (day, items) ->
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp)) {
                     Text(FinanceDate.label(day), style = AppType.bodyBold, color = c.primary, modifier = Modifier.weight(1f))
                     val net = items.sumOf { if (it.type == TxType.INCOME) it.amount else -it.amount }
@@ -1034,7 +1041,15 @@ private fun OverviewReportTab(
                     items.forEach { t -> TxnRow(t, data.wallets, data.effectiveCategories) }
                 }
             }
+            if (hasMore) LoadMoreButton(txns.size - shown.size) { shownCount += ReportViewModel.OVERVIEW_PAGE }
         }
+    }
+}
+
+@Composable
+private fun LoadMoreButton(remaining: Int, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(onClick) { Text("Xem thêm ${minOf(ReportViewModel.OVERVIEW_PAGE, remaining)} giao dịch cũ hơn ($remaining còn lại)") }
     }
 }
 
