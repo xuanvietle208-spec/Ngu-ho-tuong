@@ -61,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,6 +102,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.myapp.data.ExpenseBook
 import com.example.myapp.data.OnlineExpense
+import com.example.myapp.data.MAX_CUSTOM_SHARES
 import com.example.myapp.ui.viewmodel.OnlineExpenseViewModel
 import com.example.myapp.data.SharedGroup
 import com.example.myapp.data.Transfer
@@ -633,7 +635,7 @@ private fun OnlineGroupContent(
                     AppCard(padding = 0.dp) {
                         ListRow(
                             Icons.Rounded.Receipt, row.title,
-                            "${book.label(row.paidBy)} trả · chia ${row.participants.size} người",
+                            "${book.label(row.paidBy)} trả · ${if (row.shares == null) "chia đều" else "chia riêng"} ${row.participants.size} người",
                             Tone.Info, onClick = { detailId = row.id }
                         ) {
                             Text(row.amount.vnd(), style = AppType.bodyBold, color = c.text)
@@ -837,7 +839,13 @@ private fun ExpenseDetailDialog(
                 Text(row.amount.vnd(), style = AppType.titleCard, color = c.primary)
                 Text("Danh mục: $category", color = c.textMuted)
                 Text("Trả tiền: ${book.label(row.paidBy)}", color = c.text)
-                Text("Chia cho: " + row.participants.joinToString { book.label(it) }, color = c.text)
+                val shares = row.shares
+                if (shares == null) {
+                    Text("Chia đều cho: " + row.participants.joinToString { book.label(it) }, color = c.text)
+                } else {
+                    Text("Chia theo số tiền:", color = c.text)
+                    row.participants.forEach { Text("${book.label(it)}: ${(shares[it] ?: 0L).vnd()}", color = c.text) }
+                }
                 Text("Người ghi: ${book.label(row.author)}", color = c.textMuted)
                 if (row.author != book.uid && !group.deleting) {
                     ConfirmAction("Báo cáo vi phạm", "Gửi mã nhóm và mã khoản chi để người quản lý xem xét.", vm) {
@@ -861,6 +869,44 @@ private fun ExpenseDetailDialog(
         },
         confirmButton = { TextButton(onClick = close) { Text("Đóng") } }
     )
+}
+
+/** Ô nhập phần của từng người cùng chia, kèm số tiền còn thiếu hoặc vượt. */
+@Composable
+private fun CustomShares(
+    members: List<String>,
+    shares: Map<String, Long>,
+    book: ExpenseBook,
+    vm: OnlineExpenseViewModel,
+    row: OnlineExpense
+) {
+    val c = AppTheme.colors
+    if (row.participants.size > MAX_CUSTOM_SHARES) {
+        Notice("Chia theo số tiền chỉ hỗ trợ tối đa $MAX_CUSTOM_SHARES người.", error = true)
+        return
+    }
+    members.filter { it in row.participants }.forEach { who ->
+        key(who) {
+            AppField(
+                "Phần của ${book.label(who)} (đ)",
+                shares[who]?.toString().orEmpty(),
+                {
+                    if (it.isEmpty() || it.matches(Regex("[0-9]{1,12}"))) {
+                        vm.edit(row.withShare(who, it.toLongOrNull() ?: 0L))
+                    }
+                },
+                keyboardType = KeyboardType.Number
+            )
+        }
+    }
+    val left = row.sharesLeft
+    when {
+        left > 0L -> Text("Còn thiếu ${left.vnd()}", style = AppType.bodyBold, color = c.expense)
+        left < 0L -> Text("Vượt ${(-left).vnd()} so với khoản chi", style = AppType.bodyBold, color = c.expense)
+        row.participants.any { it !in shares } ->
+            Text("Còn người chưa có số tiền", style = AppType.bodyBold, color = c.expense)
+        row.amount > 0L -> Text("Đã khớp với khoản chi", style = AppType.bodyBold, color = c.primary)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -910,14 +956,17 @@ private fun ExpenseForm(
             SectionHeader("Người cùng chia")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.members.forEach { who ->
-                    val selected = who in row.participants
-                    AppChip(book.label(who), selected) {
-                        vm.edit(row.copy(participants = if (selected) row.participants - who else row.participants + who))
-                    }
+                    AppChip(book.label(who), who in row.participants) { vm.edit(row.toggleParticipant(who)) }
                 }
             }
+            SectionHeader("Cách chia")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppChip("Chia đều", row.shares == null) { vm.edit(row.copy(shares = null)) }
+                AppChip("Theo số tiền", row.shares != null) { vm.edit(row.copy(shares = row.shares.orEmpty())) }
+            }
+            row.shares?.let { shares -> CustomShares(state.members, shares, book, vm, row) }
             if (vm.message.isNotBlank()) Notice(vm.message, error = true)
-            AppButton("Lưu khoản chi", { vm.save(state.group, uid) }, enabled = !vm.busy)
+            AppButton("Lưu khoản chi", { vm.save(state.group, uid) }, enabled = !vm.busy && row.sharesLeft == 0L)
             Spacer(Modifier.height(16.dp))
         }
     }

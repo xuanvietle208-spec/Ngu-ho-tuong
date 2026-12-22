@@ -86,6 +86,47 @@ await t('bộ đếm đã có giá trị: tăng đúng 1 thì được', () => a
 await seed();
 await t('người ngoài nhóm không ghi được', () => assertFails(addExpense(dung, { by: 'dung' })));
 
+console.log('Chia theo số tiền');
+// Khoản chi mẫu 40.000 chia cho binh và chi
+const withShares = (shares, extra = {}) => addExpense(binh, { extra: { shares, ...extra } });
+await seed();
+await t('các phần cộng đúng khoản chi', () => assertSucceeds(withShares({ binh: 25000, chi: 15000 })));
+await seed();
+await t('các phần thiếu bị từ chối', () => assertFails(withShares({ binh: 25000, chi: 14999 })));
+await t('các phần vượt bị từ chối', () => assertFails(withShares({ binh: 25000, chi: 15001 })));
+await t('thiếu phần của một người bị từ chối', () => assertFails(withShares({ binh: 40000 })));
+await t('phần của người không cùng chia bị từ chối', () => assertFails(withShares({ binh: 20000, an: 20000 })));
+await t('thừa người bị từ chối', () => assertFails(withShares({ binh: 20000, chi: 10000, an: 10000 })));
+await t('phần âm bị từ chối', () => assertFails(withShares({ binh: 50000, chi: -10000 })));
+await t('phần bằng 0 bị từ chối', () => assertFails(withShares({ binh: 40000, chi: 0 })));
+await t('phần lẻ bị từ chối', () => assertFails(withShares({ binh: 20000.5, chi: 19999.5 })));
+await t('phần là chữ bị từ chối', () => assertFails(withShares({ binh: 40000, chi: 'x' })));
+await t('phần quá lớn không bù được cho phần sai', async () => {
+  await assertFails(withShares({ binh: 1000000000040000, chi: 'x' }));
+  await assertFails(withShares({ binh: 1000000000040000, chi: -1 }));
+});
+await t('không phải bảng thì bị từ chối', () => assertFails(withShares([25000, 15000])));
+await t('bảng rỗng bị từ chối', () => assertFails(withShares({})));
+const many = (n) => {
+  const ids = ['an', 'binh', 'chi', ...Array.from({ length: 30 }, (_, i) => 'm' + i)].slice(0, n);
+  return [ids, { participants: ids, amount: n * 1000, categoryId: 'food' }, Object.fromEntries(ids.map((id) => [id, 1000]))];
+};
+for (const [n, ok] of [[15, true], [16, false]]) {
+  const [ids, extra, shares] = many(n);
+  await seed({ memberUids: ids });
+  await t(`${n} người ${ok ? 'thì được' : 'bị từ chối'}`, () => (ok ? assertSucceeds : assertFails)(withShares(shares, extra)));
+}
+await t('16 người chia đều vẫn được', () => assertSucceeds(addExpense(binh, { extra: many(16)[1] })));
+await seed();
+await withShares({ binh: 25000, chi: 15000 });
+await t('không sửa được phần đã ghi', () => assertFails((() => {
+  const b = writeBatch(binh);
+  b.update(doc(binh, G + '/expenses/e2'), { shares: { binh: 1, chi: 39999 }, voidedAt: serverTimestamp() });
+  b.update(doc(binh, G), { ledgerRev: increment(1) });
+  return b.commit();
+})()));
+await t('hủy được khoản chia theo số tiền', () => assertSucceeds(voidExpense(binh, { id: 'e2' })));
+
 console.log('Bộ đếm sổ: tự tăng bộ đếm');
 await seed();
 await t('thành viên tăng bộ đếm đúng 1', () => assertSucceeds(updateDoc(doc(binh, G), { ledgerRev: increment(1) })));

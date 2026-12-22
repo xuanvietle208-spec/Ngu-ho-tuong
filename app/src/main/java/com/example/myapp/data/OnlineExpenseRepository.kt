@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
+// Khớp với validShares trong firestore.rules: Rules không có vòng lặp nên phải giới hạn số người.
+const val MAX_CUSTOM_SHARES = 15
+
 data class OnlineExpense(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "",
@@ -18,7 +21,9 @@ data class OnlineExpense(
     val participants: List<String>,
     val author: String,
     val voided: Boolean = false,
-    val categoryId: String? = null
+    val categoryId: String? = null,
+    // Phần của từng người khi chia theo số tiền; null là chia đều. Đang nhập thì có thể còn thiếu.
+    val shares: Map<String, Long>? = null
 ) {
     // Chỉ người ghi mới hủy được, và chỉ khi người trả cùng mọi người chia vẫn còn trong nhóm.
     // Nếu ai đó đã rời nhóm, hủy khoản chi sẽ làm phát sinh nợ mà họ không thanh toán được nữa.
@@ -62,11 +67,31 @@ data class OnlineExpense(
             "Kiểm tra người cùng chia"
         }
 
+        shares?.let { parts ->
+            require(participants.size <= MAX_CUSTOM_SHARES) {
+                "Chia theo số tiền chỉ hỗ trợ tối đa $MAX_CUSTOM_SHARES người"
+            }
+
+            sharesError(amount, participants, parts)?.let { throw IllegalArgumentException(it) }
+        }
+
         categoryId?.let { id ->
             require(id.trim().length in 1..40) {
                 "Danh mục không hợp lệ"
             }
         }
+    }
+
+    // Số tiền chưa chia cho ai; âm là các phần đã vượt khoản chi
+    val sharesLeft: Long get() = amount - (shares?.values?.sum() ?: amount)
+
+    fun toggleParticipant(who: String): OnlineExpense =
+        if (who in participants) copy(participants = participants - who, shares = shares?.minus(who))
+        else copy(participants = participants + who)
+
+    fun withShare(who: String, value: Long): OnlineExpense {
+        val old = shares.orEmpty()
+        return copy(shares = if (value > 0L) old + (who to value) else old - who)
     }
 }
 
@@ -141,7 +166,10 @@ class OnlineExpenseRepository(
         ),
         categoryId = d.getString("categoryId")
             ?.trim()
-            ?.takeIf { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() },
+        shares = (d.get("shares") as Map<*, *>?)
+            ?.entries
+            ?.associate { it.key as String to it.value as Long }
     )
 
     // Không tải tên hiển thị để tính nợ. Đọc cả hai tập song song sau khi chốt ledgerRev.
@@ -229,6 +257,7 @@ class OnlineExpenseRepository(
             row.categoryId?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 put("categoryId", it)
             }
+            row.shares?.let { put("shares", it) }
         }
 
         db.runTransaction { tx ->

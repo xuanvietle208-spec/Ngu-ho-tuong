@@ -832,6 +832,11 @@ data class FinanceData(
                 "Khoản chi đã tồn tại"
             }
 
+            // Bảng nhóm trên máy không có cột lưu phần chia riêng
+            require(expense.shares == null) {
+                "Nhóm trên máy chỉ hỗ trợ chia đều"
+            }
+
             group.splitAmount(
                 amount = expense.amount,
                 participants = expense.participants
