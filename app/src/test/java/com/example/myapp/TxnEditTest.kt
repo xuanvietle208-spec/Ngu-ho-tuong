@@ -196,6 +196,45 @@ class TxnEditTest {
         assertEquals(listOf(10_000L, 90_000L), repo.data.value.wallets.map { it.balance })
     }
 
+    @Test fun expenseOnOverdrawnWalletCannotBeEditedIntoATransferBeyondRestoredBalance() = runTest {
+        // Ví A 20.000đ, B 0đ. Chi 100.000đ từ A (A còn -80.000đ), rồi sửa thành chuyển 100.000đ A -> B.
+        // Hoàn khoản chi cũ thì A chỉ có 20.000đ nên không đủ để chuyển 100.000đ.
+        val start = FinanceData(wallets = listOf(Wallet("a", "A", 20_000, "cash"), Wallet("b", "B", 0, "cash")))
+            .addTxn("Chi", 100_000, TxType.EXPENSE, "food", "a", day = 20261201)
+        assertEquals(-80_000L, start.balance("a"))
+        val id = start.txns.single().id
+        val repo = EditFakeFinance(start)
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE, editId = id)
+        vm.onType(TxType.TRANSFER)
+        vm.toWalletId = "b"
+        vm.onAmount("100000")
+        assertFalse(vm.save())
+        assertEquals("Số dư ví không đủ", vm.amountError)
+        assertEquals(start, repo.data.value)
+
+        // Chuyển đúng bằng số dư khả dụng (20.000đ) thì được.
+        vm.onAmount("20000")
+        assertTrue(vm.save())
+        assertEquals(listOf(0L, 20_000L), repo.data.value.wallets.map { it.balance })
+    }
+
+    @Test fun domainCheckAlsoRefusesWhenBalanceChangedAfterTheFormWasFilled() = runTest {
+        // Biểu mẫu hợp lệ lúc nhập, nhưng ví bị trừ thêm trước khi lưu: kiểm tra lại trong lượt ghi.
+        val start = FinanceData(wallets = listOf(Wallet("a", "A", 100_000, "cash"), Wallet("b", "B", 0, "cash")))
+            .addTxn("Chi", 10_000, TxType.EXPENSE, "food", "a", day = 20261201)
+        val id = start.txns.single().id
+        val repo = EditFakeFinance(start)
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE, editId = id)
+        vm.onType(TxType.TRANSFER)
+        vm.toWalletId = "b"
+        vm.onAmount("100000")
+        assertNull(vm.amountError)
+        repo.updateAndAwait { it.addTxn("Chi thêm", 50_000, TxType.EXPENSE, "food", "a", day = 20261202) }
+        val before = repo.data.value
+        assertFalse(vm.save())
+        assertEquals(before, repo.data.value)
+    }
+
     @Test fun editThatOverdrawsAWalletNeedsConfirmation() = runTest {
         val start = FinanceData(wallets = listOf(Wallet("a", "A", 50_000, "cash")))
             .addTxn("Ăn", 50_000, TxType.EXPENSE, "food", "a", day = 20261201)

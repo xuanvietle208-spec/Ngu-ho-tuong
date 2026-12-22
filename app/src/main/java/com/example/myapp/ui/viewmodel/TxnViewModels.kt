@@ -54,6 +54,19 @@ internal fun editDeficits(before: FinanceData, after: FinanceData): List<Expense
     }
 
 /**
+ * Chuyển ví khi sửa có hợp lệ không. Số dư khả dụng là số dư ví nguồn *sau khi hoàn lại giao dịch cũ*,
+ * không phải số dư hiện tại (ví dụ khoản chi 100.000 làm ví từ 20.000 xuống -80.000 thì khả dụng là 20.000).
+ * Ngoại lệ để vẫn sửa được ghi chú/ngày: giao dịch cũ cũng là chuyển từ chính ví này và số tiền không tăng,
+ * nên ví nguồn không bị âm thêm so với trước khi sửa.
+ */
+internal fun transferAllowed(data: FinanceData, original: Txn, walletId: String, amount: Long): Boolean {
+    val stored = data.txns.firstOrNull { it.id == original.id } ?: return false
+    val available = data.walletsAfterDeletion(stored).firstOrNull { it.id == walletId }?.balance ?: return false
+    if (amount <= available) return true
+    return stored.type == TxType.TRANSFER && stored.walletId == walletId && amount <= stored.amount
+}
+
+/**
  * Sửa giao dịch theo cùng quy tắc với khi thêm: chuyển ví không được vượt số dư ví nguồn,
  * còn các trường hợp khác làm ví âm thì cần người dùng xác nhận đúng mức âm đó.
  * Trả null nếu đã lưu, ngược lại là lý do chưa lưu (rỗng khi đang chờ xác nhận thâm hụt).
@@ -78,12 +91,13 @@ internal suspend fun FinanceRepository.saveEdit(
             problem = e.message ?: "Không thể sửa giao dịch"
             return@updateAndAwait current
         }
-        val deficits = editDeficits(current, next)
-        if (deficits.isEmpty()) return@updateAndAwait next
-        if (type == TxType.TRANSFER && deficits.any { it.wallet.id == walletId }) {
+        // Kiểm tra trong lượt ghi, trên số dư mới nhất: không tin kết quả đã kiểm tra lúc nhập.
+        if (type == TxType.TRANSFER && !transferAllowed(current, original, walletId, amount)) {
             problem = "Số dư ví không đủ"
             return@updateAndAwait current
         }
+        val deficits = editDeficits(current, next)
+        if (deficits.isEmpty()) return@updateAndAwait next
         // Xác nhận phải khớp toàn bộ danh sách ví bị âm tính trên dữ liệu mới nhất.
         if (allowDeficit(deficits)) next else {
             problem = ""
@@ -151,8 +165,12 @@ class AddTxnViewModel(
             return wallets.firstOrNull { it.id == walletId }
         }
 
-    private val currentBalance: Long?
-        get() = finance.data.value.wallets.firstOrNull { it.id == walletId }?.balance
+    // Thêm mới: không vượt số dư ví. Sửa: tính trên số dư sau khi hoàn giao dịch cũ (xem [transferAllowed]).
+    private fun transferOk(): Boolean {
+        val e = editing
+        return if (e == null) amountValue <= (selectedWallet?.balance ?: 0L)
+        else transferAllowed(finance.data.value, e, walletId, amountValue)
+    }
 
     private var tooLong by mutableStateOf(false)
     val amountError: String?
@@ -163,10 +181,7 @@ class AddTxnViewModel(
             return when {
                 amountValue <= 0 -> "Số tiền phải lớn hơn 0"
                 balance == null -> "Không tìm thấy ví"
-                // Chỉ chặn khi chuyển làm ví nguồn âm thêm so với hiện tại. Khi sửa, ví đã âm sẵn mà
-                // không trừ thêm (ví dụ chỉ đổi ghi chú) thì vẫn lưu được.
-                type == TxType.TRANSFER && amountValue > balance &&
-                    amountValue > balance - (currentBalance ?: balance) -> "Số dư ví không đủ"
+                type == TxType.TRANSFER && !transferOk() -> "Số dư ví không đủ"
                 type == TxType.EXPENSE && balance < Long.MIN_VALUE + amountValue -> "Số dư sau khi chi vượt giới hạn"
                 else -> null
             }
