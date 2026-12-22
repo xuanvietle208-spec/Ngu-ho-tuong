@@ -16,7 +16,8 @@ sealed interface Route {
     data object Register : Route
     data object Forgot : Route
     data object Main : Route
-    data class AddTxn(val type: TxType = TxType.EXPENSE) : Route
+    /** Thêm giao dịch mới, hoặc sửa giao dịch [editId] nếu có. */
+    data class AddTxn(val type: TxType = TxType.EXPENSE, val editId: Long? = null) : Route
     data class Plan(val showGoals: Boolean = false) : Route
     data object Wallets : Route
     data class WalletDetail(val id: String, val openSettings: Boolean = false) : Route

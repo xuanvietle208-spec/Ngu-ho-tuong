@@ -313,7 +313,67 @@ data class FinanceData(
         )
     }
 
-    private fun walletsAfterDeletion(t: Txn): List<Wallet> =
+    /**
+     * Sửa toàn bộ nội dung của giao dịch [original]: hoàn lại số dư theo bản cũ rồi áp dụng bản mới.
+     * Giữ nguyên id và vị trí. Giao dịch gốc của lịch lặp: các kỳ sau dùng nội dung mới; đổi ngày thì
+     * đặt lại lịch như [updateTxnDay]; [recurring] = false thì dừng lặp, true thì bắt đầu lặp.
+     *
+     * [original] phải còn đúng như lúc người dùng mở để sửa. Nếu lịch lặp vừa đổi giao dịch thì từ chối,
+     * tránh ghi đè lên dữ liệu người dùng chưa thấy.
+     */
+    fun updateTxn(
+        original: Txn,
+        title: String,
+        amount: Long,
+        type: TxType,
+        categoryId: String,
+        walletId: String,
+        toWalletId: String? = null,
+        day: Int,
+        recurring: Boolean = original.nextRepeatDay != null,
+    ): FinanceData {
+        val index = txns.indexOfFirst { it.id == original.id }
+        require(index >= 0) { "Giao dịch không còn tồn tại" }
+        require(txns[index] == original) { "Giao dịch vừa thay đổi, vui lòng mở lại" }
+        val error = FinanceDate.transactionDayError(day)
+        require(error == null) { error.orEmpty() }
+        require(amount in 1L..999_999_999_999L) { "Số tiền phải từ 1 đến 12 chữ số" }
+        require(wallets.any { it.id == walletId }) {
+            if (type == TxType.TRANSFER) "Ví nguồn không tồn tại" else "Ví không tồn tại"
+        }
+        val target = if (type == TxType.TRANSFER) {
+            requireNotNull(toWalletId) { "Chưa chọn ví đích" }
+            require(walletId != toWalletId) { "Ví nguồn và ví đích phải khác nhau" }
+            require(wallets.any { it.id == toWalletId }) { "Ví đích không tồn tại" }
+            toWalletId
+        } else null
+
+        val updated = original.copy(
+            title = title,
+            amount = amount,
+            type = type,
+            categoryId = if (type == TxType.TRANSFER) "transfer" else categoryId,
+            walletId = walletId,
+            toWalletId = target,
+            day = day,
+            nextRepeatDay = when {
+                !recurring -> null
+                original.nextRepeatDay == null || original.day != day -> firstRepeat(day, FinanceDate.today())
+                else -> original.nextRepeatDay
+            },
+        )
+        if (updated == original) return this
+        val restored = walletsAfterDeletion(original)
+        val w = when (type) {
+            TxType.EXPENSE -> restored.adjust(walletId, -amount)
+            TxType.INCOME -> restored.adjust(walletId, amount)
+            TxType.TRANSFER -> restored.adjust(walletId, -amount).adjust(checkNotNull(target), amount)
+        }
+        return copy(txns = txns.toMutableList().also { it[index] = updated }, wallets = w)
+    }
+
+    /** Số dư các ví nếu bỏ giao dịch [t] (như khi xóa nó). */
+    internal fun walletsAfterDeletion(t: Txn): List<Wallet> =
         when (t.type) {
             TxType.EXPENSE -> wallets.adjust(t.walletId, t.amount)
             TxType.INCOME -> wallets.adjust(t.walletId, -t.amount)

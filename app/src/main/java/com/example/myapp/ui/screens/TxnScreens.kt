@@ -77,10 +77,16 @@ private fun grouped(s: String): String = if (s.isEmpty()) "" else s.toLong().vnd
 
 // ---------------- S09 Thêm giao dịch ----------------
 @Composable
-fun AddTxnScreen(initial: TxType, hideBalance: Boolean) {
+fun AddTxnScreen(initial: TxType, hideBalance: Boolean, editId: Long? = null) {
     val c = AppTheme.colors
     val nav = LocalNav.current
-    val vm = appViewModel { AddTxnViewModel(finance, initial) }
+    val vm = appViewModel { AddTxnViewModel(finance, initial, editId) }
+    // Giao dịch đã bị xóa trước khi mở màn sửa: quay lại danh sách.
+    if (vm.missing) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { nav.pop() }
+        return
+    }
+    val saveLabel = if (vm.isEditing) "Lưu thay đổi" else "Lưu giao dịch"
     val writes = financeWrites()
     fun submit(confirmed: ExpenseDeficit? = null) {
         val entry = nav.current
@@ -203,18 +209,22 @@ fun AddTxnScreen(initial: TxType, hideBalance: Boolean) {
                     Text("Lặp lại hằng tháng", style = AppType.bodyStrong, color = c.text)
                     val next = firstRepeat(vm.day, today)
                     Text(
-                        if (vm.recurring) "Kỳ tới ${FinanceDate.format(next)}. App ghi bù khi mở, chỉ khi ví đủ tiền."
-                        else "Ngày ${FinanceDate.day(vm.day)} mỗi tháng hoặc ngày cuối tháng nếu tháng ngắn hơn.",
+                        when {
+                            !vm.recurring -> "Ngày ${FinanceDate.day(vm.day)} mỗi tháng hoặc ngày cuối tháng nếu tháng ngắn hơn."
+                            vm.editingRecurring -> "Các kỳ sau dùng nội dung mới. Kỳ đã ghi giữ nguyên."
+                            else -> "Kỳ tới ${FinanceDate.format(next)}. App ghi bù khi mở, chỉ khi ví đủ tiền."
+                        },
                         style = AppType.body, color = c.textMuted,
                     )
                 }
                 Switch(checked = vm.recurring, onCheckedChange = null)
             }
         }
+        vm.saveError?.let { Text(it, style = AppType.body, color = c.expense) }
         Spacer(Modifier.height(4.dp))
     }
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        if (!typingOnShort) TopBar("Giao dịch mới", onBack = { nav.pop() }, navIcon = Icons.Rounded.Close)
+        if (!typingOnShort) TopBar(if (vm.isEditing) "Sửa giao dịch" else "Giao dịch mới", onBack = { nav.pop() }, navIcon = Icons.Rounded.Close)
         if (twoPane) {
             // Màn rộng: bên trái biểu mẫu, bên phải số tiền và bàn phím số.
             // Màn thấp (điện thoại nằm ngang): nút Lưu đưa sang khung trái và phím thấp lại,
@@ -225,11 +235,11 @@ fun AddTxnScreen(initial: TxType, hideBalance: Boolean) {
                         Segmented(TxType.entries.map { it.label }, t.ordinal) { vm.onType(TxType.entries[it]) }
                         formBlock()
                     }
-                    if (shortScreen && !typingOnShort) AppButton("Lưu giao dịch", save, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).then(closeKeyboardsOnTap))
+                    if (shortScreen && !typingOnShort) AppButton(saveLabel, save, Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).then(closeKeyboardsOnTap))
                 }
                 if (!typingOnShort) Column(Modifier.width(if (shortScreen) 340.dp else 400.dp).fillMaxHeight()) {
                     Column(Modifier.weight(1f).then(closeKeyboardsOnTap).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 4.dp)) { amountBlock() }
-                    if (!shortScreen) AppButton("Lưu giao dịch", save, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
+                    if (!shortScreen) AppButton(saveLabel, save, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
                     if (showPad) NumberPad(keyHeight = when { window.height < 400.dp -> 34.dp; shortScreen -> 40.dp; else -> 56.dp }) { vm.onAmount(padInput(vm.amount, it)) }
                 }
             }
@@ -239,12 +249,25 @@ fun AddTxnScreen(initial: TxType, hideBalance: Boolean) {
                 amountBlock()
                 formBlock()
             }
-            AppButton("Lưu giao dịch", save, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
+            AppButton(saveLabel, save, Modifier.padding(16.dp).then(closeKeyboardsOnTap))
             // Bàn phím số riêng cho ô số tiền; không hiện cùng lúc với bàn phím hệ thống (nhập ghi chú).
             if (showPad) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
         }
     }
-    vm.pendingDeficit?.let { preview ->
+    vm.pendingDeficit?.takeIf { vm.isEditing }?.let { preview ->
+        DeficitDialog(
+            title = "Số dư ví sẽ âm",
+            description = "Sau khi sửa, ví bị giảm ${preview.amount.vnd()}.",
+            walletName = preview.wallet.name,
+            balanceAfter = if (hideBalance) null else preview.balanceAfter,
+            balanceLabel = "Số dư sau khi sửa",
+            message = "Bạn vẫn muốn lưu thay đổi này?",
+            confirmLabel = "Vẫn lưu",
+            onCancel = vm::cancelDeficit,
+            onConfirm = { submit(preview) },
+        )
+    }
+    vm.pendingDeficit?.takeUnless { vm.isEditing }?.let { preview ->
         DeficitDialog(
             title = "Cảnh báo thâm hụt",
             description = if (hideBalance) "Khoản chi ${preview.amount.vnd()} vượt số dư ví."

@@ -1506,14 +1506,14 @@ class ViewModelTest {
         assertEquals(20261201, repo.data.value.txns.first().day)
     }
 
-    @Test fun transactionsViewModelUpdateDayUpdatesRepoAndClearsState() = runTest {
+    @Test fun editFormUpdatesDayWithoutChangingBalance() = runTest {
         val repo = FakeFinance()
-        val vm = com.example.myapp.ui.viewmodel.TransactionsViewModel(repo)
         val target = repo.data.value.txns.first()
-        vm.editingDateTxn = target
-        vm.updateDay(target, 20261120)
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE, editId = target.id)
+        vm.day = 20261120
+        assertTrue(vm.save())
         assertEquals(20261120, repo.data.value.txns.first { it.id == target.id }.day)
-        assertNull(vm.editingDateTxn)
+        assertEquals(SampleData.totalBalance, repo.data.value.totalBalance)
     }
 
     @Test fun reportViewModelPreservesPendingSaveAndWritesNonEmptyOutput() = kotlinx.coroutines.test.runTest {
