@@ -541,6 +541,9 @@ private fun OnlineGroupContent(
     // Chỉ tin danh sách mã khi đã tải xong, không lỗi và đúng tài khoản đang xem
     val invitesReady = inbox != null && inbox.uid == uid && inbox.error == null
 
+    // Nhóm dùng lâu có hàng trăm khoản: chỉ hiện các khoản mới nhất, bấm "Xem thêm" để mở tiếp.
+    var shownRows by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(EXPENSE_PAGE) }
+
     // Chỉ giữ mã khoản chi để hộp chi tiết luôn đọc dữ liệu mới nhất
     var detailId by remember { mutableStateOf<String?>(null) }
     val detailRow = rows.firstOrNull { it.id == detailId }
@@ -629,7 +632,7 @@ private fun OnlineGroupContent(
                     }
                 }
                 // Mỗi khoản là một mục riêng để LazyColumn chỉ dựng phần đang thấy
-                items(rows, key = { "expense:${it.id}" }) { row ->
+                items(rows.take(shownRows), key = { "expense:${it.id}" }) { row ->
                     AppCard(padding = 0.dp) {
                         ListRow(
                             Icons.Rounded.Receipt, row.title,
@@ -637,6 +640,15 @@ private fun OnlineGroupContent(
                             Tone.Info, onClick = { detailId = row.id }
                         ) {
                             Text(row.amount.vnd(), style = AppType.bodyBold, color = c.text)
+                        }
+                    }
+                }
+                if (rows.size > shownRows) {
+                    item(key = "expense:more") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = { shownRows += EXPENSE_PAGE }) {
+                                Text("Xem thêm ${minOf(EXPENSE_PAGE, rows.size - shownRows)} khoản cũ hơn")
+                            }
                         }
                     }
                 }
@@ -657,6 +669,8 @@ private fun OnlineGroupContent(
 
     detailRow?.let { row -> ExpenseDetailDialog(group, book, row, vm) { detailId = null } }
 }
+
+private const val EXPENSE_PAGE = 30
 
 private fun clockText(millis: Long): String =
     java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))
