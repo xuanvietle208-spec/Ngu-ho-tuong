@@ -167,6 +167,7 @@ import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.TxnRow
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
+import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.FinanceDate
 import com.example.myapp.ui.rememberToday
 import androidx.compose.runtime.remember
