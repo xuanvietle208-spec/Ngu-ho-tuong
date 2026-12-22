@@ -53,6 +53,7 @@ import com.example.myapp.ui.viewmodel.ExpenseDeficit
 import com.example.myapp.data.TxType
 import com.example.myapp.data.vnd
 import com.example.myapp.domain.FinanceDate
+import com.example.myapp.domain.ScheduleNotice
 import com.example.myapp.domain.firstRepeat
 import com.example.myapp.ui.rememberToday
 import com.example.myapp.ui.AmountBox
@@ -212,7 +213,8 @@ fun AddTxnScreen(initial: TxType, hideBalance: Boolean, editId: Long? = null) {
                         when {
                             !vm.recurring -> "Ngày ${FinanceDate.day(vm.day)} mỗi tháng hoặc ngày cuối tháng nếu tháng ngắn hơn."
                             vm.editingRecurring -> "Các kỳ sau dùng nội dung mới. Kỳ đã ghi giữ nguyên."
-                            else -> "Kỳ tới ${FinanceDate.format(next)}. App ghi bù khi mở, chỉ khi ví đủ tiền."
+                            vm.type == TxType.TRANSFER -> "Kỳ tới ${FinanceDate.format(next)}. App ghi bù khi mở, chờ đến khi ví nguồn đủ tiền."
+                            else -> "Kỳ tới ${FinanceDate.format(next)}. App ghi bù khi mở, kể cả khi ví thiếu tiền (sẽ báo nếu ví âm)."
                         },
                         style = AppType.body, color = c.textMuted,
                     )
@@ -291,4 +293,34 @@ fun AddTxnScreen(initial: TxType, hideBalance: Boolean, editId: Long? = null) {
             },
         )
     }
+}
+
+/** Báo ngay khi kỳ lặp được ghi làm ví âm, thay vì để người dùng tự phát hiện trong danh sách. */
+@Composable
+fun ScheduleNoticeDialog(notice: ScheduleNotice, hideBalance: Boolean, onDismiss: () -> Unit) {
+    val shown = notice.posted.takeLast(5)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Repeat, null) },
+        title = { Text("Đã ghi giao dịch lặp khi ví thiếu tiền") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                shown.forEach { t ->
+                    val amount = if (hideBalance) "" else " · ${t.amount.vnd()}"
+                    Text("• ${t.title}$amount · ${FinanceDate.format(t.day)}")
+                }
+                val more = notice.posted.size - shown.size
+                if (more > 0) Text("và $more kỳ khác.")
+                notice.overdrawn.forEach { w ->
+                    Text(
+                        if (hideBalance) "Ví ${w.name} đang âm."
+                        else "Ví ${w.name} đang âm ${(-w.balance).vnd()}.",
+                        style = AppType.bodyBold,
+                    )
+                }
+                Text("Nạp thêm tiền vào ví, hoặc sửa/xóa giao dịch nếu ghi chưa đúng.", style = AppType.body)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onDismiss) { Text("Đã hiểu") } },
+    )
 }

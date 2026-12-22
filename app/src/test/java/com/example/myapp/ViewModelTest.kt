@@ -297,6 +297,26 @@ class ViewModelTest {
         assertFalse(vm.openFailed)
     }
 
+    @Test fun appReportsRecurringExpenseThatOverdrawsAWallet() = kotlinx.coroutines.runBlocking {
+        val today = com.example.myapp.domain.FinanceDate.today()
+        val repo = FakeFinance()
+        repo.data.value = FinanceData(
+            wallets = listOf(Wallet("cash", "Tiền mặt", 10_000, "cash")),
+            txns = listOf(com.example.myapp.data.Txn(1, "Tiền nhà", "bills", "cash", amount = 50_000,
+                type = TxType.EXPENSE, day = 20240115, nextRepeatDay = today)),
+        )
+        val vm = AppViewModel(FakeAuth(), repo, flowOf(Settings()))
+        val job = launch { vm.observeSchedules(today) }
+        kotlinx.coroutines.withTimeout(5_000) { while (vm.scheduleNotice == null) kotlinx.coroutines.delay(10) }
+        job.cancel()
+        val notice = checkNotNull(vm.scheduleNotice)
+        assertEquals(listOf("Tiền nhà"), notice.posted.map { it.title })
+        assertEquals(-40_000L, notice.overdrawn.single().balance)
+        assertEquals(-40_000L, repo.data.value.totalBalance)
+        vm.dismissScheduleNotice()
+        assertNull(vm.scheduleNotice)
+    }
+
     @Test fun walletDeletionRechecksBalanceBeforeConfirming() = runTest {
         val repo = FakeFinance()
         repo.data.value = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 80_000, "cash")))
@@ -482,7 +502,8 @@ class ViewModelTest {
         assertEquals(0L, repo.data.value.totalBalance)
     }
 
-    @Test fun confirmationDoesNotAllowFutureMonthlyExpensesToOverdraw() = runTest {
+    @Test fun recurringExpenseKeepsPostingWhenShortAndIsReported() = runTest {
+        // Cùng quy tắc với thêm tay: kỳ sau vẫn ghi khi ví thiếu tiền, và người dùng được báo.
         val repo = FakeFinance()
         repo.data.value = com.example.myapp.data.createInitialData()
         val vm = AddTxnViewModel(repo, TxType.EXPENSE)
@@ -491,8 +512,15 @@ class ViewModelTest {
         assertFalse(vm.save())
         assertTrue(vm.save(checkNotNull(vm.pendingDeficit)))
         val saved = repo.data.value
-        val due = checkNotNull(saved.txns.single().nextRepeatDay)
-        assertEquals(saved, saved.postDueTransactions(due))
+        val original = saved.txns.single()
+        // Giả lập kỳ tới đã đến hạn hôm nay.
+        val today = com.example.myapp.domain.FinanceDate.today()
+        val due = saved.copy(txns = listOf(original.copy(nextRepeatDay = today)))
+        val posted = due.postDueTransactions(today)
+        assertEquals(2, posted.txns.size)
+        assertEquals(-100_000L, posted.wallets.single { it.id == original.walletId }.balance)
+        val notice = checkNotNull(com.example.myapp.domain.scheduleNotice(due, posted))
+        assertEquals(listOf(today), notice.posted.map { it.day })
     }
 
     @Test fun expenseCannotWrapNegativeBalanceIntoPositive() = runTest {

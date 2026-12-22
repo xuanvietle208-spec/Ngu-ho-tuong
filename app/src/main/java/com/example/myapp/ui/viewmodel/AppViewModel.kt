@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.example.myapp.domain.FinanceData
+import com.example.myapp.domain.ScheduleNotice
+import com.example.myapp.domain.scheduleNotice
 
 /** Khởi động ứng dụng: nạp dữ liệu của phiên đăng nhập đã lưu và cung cấp giao diện sáng/tối. */
 class AppViewModel(
@@ -32,6 +34,14 @@ class AppViewModel(
     var scheduleError by mutableStateOf(false)
         private set
 
+    /** Kỳ lặp vừa ghi làm ví âm. Giữ đến khi người dùng đóng, kể cả khi ghi thêm kỳ khác. */
+    var scheduleNotice by mutableStateOf<ScheduleNotice?>(null)
+        private set
+
+    fun dismissScheduleNotice() {
+        scheduleNotice = null
+    }
+
     // Chỉ áp dụng nếu dữ liệu và phiên vẫn là bản đã đọc trước khi tính.
     suspend fun observeSchedules(today: Int) {
         scheduleError = false
@@ -44,6 +54,11 @@ class AppViewModel(
             if (posted === snapshot) return@collect
             try {
                 finance.updateAndAwait { current -> if (current === snapshot) posted else current }
+                if (finance.data.value === posted) {
+                    scheduleNotice(snapshot, posted)?.let { notice ->
+                        scheduleNotice = scheduleNotice?.plus(notice) ?: notice
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

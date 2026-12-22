@@ -12,6 +12,7 @@ import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.backupCounts
 import com.example.myapp.domain.FinanceDate
 import com.example.myapp.domain.postDueTransactions
+import com.example.myapp.domain.scheduleNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineDispatcher
@@ -147,7 +148,10 @@ class BackupViewModel(
                         finance.updateAndAwait { ready.copy(groups = it.groups) }
                         val extra = ready.txns.size - restored.txns.size
                         message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví vào máy." +
-                            if (extra > 0) " Đã ghi bù $extra giao dịch lặp." else ""
+                            (if (extra > 0) " Đã ghi bù $extra giao dịch lặp." else "") +
+                            (scheduleNotice(restored, ready)?.let { n ->
+                                " Ví đang âm: ${n.overdrawn.joinToString { it.name }}."
+                            } ?: "")
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

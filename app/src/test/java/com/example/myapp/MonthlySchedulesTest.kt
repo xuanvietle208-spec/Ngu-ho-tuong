@@ -45,6 +45,47 @@ class MonthlySchedulesTest {
         assertSame(after, after.postDueTransactions(20240301))
     }
 
+    @Test fun expensePostsEvenWhenWalletIsShortLikeManualEntry() {
+        val d = ledger(30, rent)
+        val after = d.postDueTransactions(20240229)
+        assertEquals(2, after.txns.size)
+        assertEquals(-20L, after.wallets.first { it.id == "a" }.balance)
+        assertEquals(20240331, after.txns.single { it.nextRepeatDay != null }.nextRepeatDay)
+        val notice = scheduleNotice(d, after)!!
+        assertEquals(listOf(20240229), notice.posted.map { it.day })
+        assertEquals(listOf("a" to -20L), notice.overdrawn.map { it.id to it.balance })
+    }
+
+    @Test fun severalShortPeriodsAllPostAndAreAllReported() {
+        val d = ledger(0, rent)
+        val after = d.postDueTransactions(20240430)
+        assertEquals(-150L, after.totalBalance)
+        val notice = scheduleNotice(d, after)!!
+        assertEquals(listOf(20240229, 20240331, 20240430), notice.posted.map { it.day })
+    }
+
+    @Test fun noNoticeWhenWalletStaysPositiveOrWasAlreadyLower() {
+        val d = ledger(200, rent)
+        assertNull(scheduleNotice(d, d.postDueTransactions(20240229)))
+        // Ví đã âm từ trước mà kỳ lặp là khoản thu thì không báo.
+        val salary = rent.copy(type = TxType.INCOME, categoryId = "salary")
+        val owed = ledger(-100, salary)
+        assertNull(scheduleNotice(owed, owed.postDueTransactions(20240229)))
+    }
+
+    @Test fun noticesMergeKeepingLatestBalance() {
+        val first = ScheduleNotice(listOf(rent), listOf(Wallet("a", "A", -20, "cash")))
+        val later = ScheduleNotice(listOf(rent.copy(id = 2)), listOf(Wallet("a", "A", -70, "cash")))
+        val merged = first + later
+        assertEquals(listOf(1L, 2L), merged.posted.map { it.id })
+        assertEquals(listOf(-70L), merged.overdrawn.map { it.balance })
+    }
+
+    @Test fun expenseNeverUnderflowsTheBalance() {
+        val d = ledger(Long.MIN_VALUE + 10, rent)
+        assertSame(d, d.postDueTransactions(20240229))
+    }
+
     @Test fun incomeBeforeExpenseOnSameDay() {
         val salary = rent.copy(id = 2, type = TxType.INCOME, amount = 75, categoryId = "salary")
         val d = ledger(0, rent, salary).postDueTransactions(20240229)
