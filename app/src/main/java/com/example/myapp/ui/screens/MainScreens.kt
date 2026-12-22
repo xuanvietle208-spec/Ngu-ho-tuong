@@ -148,7 +148,6 @@ import com.example.myapp.ui.viewmodel.TransactionsViewModel
 import com.example.myapp.ui.viewmodel.AccountViewModel
 import com.example.myapp.data.TxType
 import com.example.myapp.data.Txn
-import com.example.myapp.data.Wallet
 import com.example.myapp.data.vnd
 import com.example.myapp.data.vndSigned
 import com.example.myapp.ui.AppButton
@@ -1029,7 +1028,19 @@ fun TransactionsScreen(vm: TransactionsViewModel) {
         if (preview == null) {
             androidx.compose.runtime.LaunchedEffect(id) { vm.cancelDelete() }
         } else if (preview.deficitWallet != null) {
-            DeficitDialog(preview.txn, preview.deficitWallet, vm::cancelDelete) { writes.submit { vm.confirmDelete(preview) } }
+            val t = preview.txn
+            DeficitDialog(
+                title = "Số dư ví sẽ âm",
+                description = "Xóa “${t.title}” · ${t.amount.vnd()}",
+                walletName = preview.deficitWallet.name,
+                balanceAfter = preview.deficitWallet.balance,
+                balanceLabel = "Số dư sau khi xóa",
+                message = if (t.nextRepeatDay == null) "Không thể hoàn tác sau khi xóa."
+                    else "Lịch lặp cũng sẽ dừng. Không thể hoàn tác.",
+                confirmLabel = "Vẫn xóa",
+                onCancel = vm::cancelDelete,
+                onConfirm = { writes.submit { vm.confirmDelete(preview) } },
+            )
         } else {
             val t = preview.txn
             AlertDialog(
@@ -1048,7 +1059,17 @@ fun TransactionsScreen(vm: TransactionsViewModel) {
 }
 
 @Composable
-internal fun DeficitDialog(txn: Txn, wallet: Wallet, onCancel: () -> Unit, onDelete: () -> Unit) {
+internal fun DeficitDialog(
+    title: String,
+    description: String,
+    walletName: String,
+    balanceAfter: Long?,
+    balanceLabel: String,
+    message: String,
+    confirmLabel: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     val c = AppTheme.colors
     Dialog(onDismissRequest = onCancel) {
         Column(
@@ -1058,10 +1079,10 @@ internal fun DeficitDialog(txn: Txn, wallet: Wallet, onCancel: () -> Unit, onDel
         ) {
             IconBadge(Icons.Rounded.Warning, Tone.Warning, 48.dp)
             Spacer(Modifier.height(12.dp))
-            Text("Số dư ví sẽ âm", style = AppType.titleScreen, color = c.text, textAlign = TextAlign.Center)
+            Text(title, style = AppType.titleScreen, color = c.text, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Xóa “${txn.title}” · ${txn.amount.vnd()}",
+                description,
                 style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(16.dp))
@@ -1069,14 +1090,13 @@ internal fun DeficitDialog(txn: Txn, wallet: Wallet, onCancel: () -> Unit, onDel
                 Modifier.fillMaxWidth().background(c.errorContainer, RoundedCornerShape(16.dp)).padding(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(wallet.name, style = AppType.bodyBold, color = c.onErrorContainer, textAlign = TextAlign.Center)
-                Text(wallet.balance.vnd(), style = AppType.titleScreen, color = c.expense, textAlign = TextAlign.Center)
-                Text("Số dư sau khi xóa", style = AppType.label, color = c.onErrorContainer)
+                Text(walletName, style = AppType.bodyBold, color = c.onErrorContainer, textAlign = TextAlign.Center)
+                Text(balanceAfter?.vnd() ?: "••••••••", style = AppType.titleScreen, color = c.expense, textAlign = TextAlign.Center)
+                Text(balanceLabel, style = AppType.label, color = c.onErrorContainer)
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                if (txn.nextRepeatDay == null) "Không thể hoàn tác sau khi xóa."
-                else "Lịch lặp cũng sẽ dừng. Không thể hoàn tác.",
+                message,
                 style = AppType.body, color = c.textMuted, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
@@ -1088,10 +1108,10 @@ internal fun DeficitDialog(txn: Txn, wallet: Wallet, onCancel: () -> Unit, onDel
                     contentPadding = PaddingValues(8.dp),
                 ) { Text("Hủy", style = AppType.button) }
                 Button(
-                    onClick = onDelete, modifier = button,
+                    onClick = onConfirm, modifier = button,
                     colors = ButtonDefaults.buttonColors(containerColor = c.expense, contentColor = MaterialTheme.colorScheme.onError),
                     contentPadding = PaddingValues(8.dp),
-                ) { Text("Vẫn xóa", style = AppType.button, textAlign = TextAlign.Center) }
+                ) { Text(confirmLabel, style = AppType.button, textAlign = TextAlign.Center) }
             }
         }
     }

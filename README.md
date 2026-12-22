@@ -28,6 +28,7 @@ Bài tập lớn môn **Nhập môn Công nghệ phần mềm (IT3180)**, Đại
 
 **Ví và giao dịch**
 - Nhiều ví (tiền mặt, ngân hàng, ví điện tử); ghi thu, chi và chuyển tiền giữa các ví
+- Khi khoản chi vượt số dư ví, ứng dụng cảnh báo thâm hụt và chỉ lưu sau khi bạn chọn **Vẫn thêm**
 - Giao dịch lặp hằng tháng
 - Tìm kiếm, lọc, sửa ngày, xóa giao dịch; cảnh báo khi việc xóa làm số dư bị âm
 - Danh mục thu chi tự tạo

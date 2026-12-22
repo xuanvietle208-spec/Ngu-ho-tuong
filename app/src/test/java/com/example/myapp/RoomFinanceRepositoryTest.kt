@@ -158,9 +158,23 @@ class RoomFinanceRepositoryTest {
         dao.gate!!.complete(Unit)
         first.join()
         assertFalse(pending.await())
-        assertEquals("Số dư ví không đủ", form.amountError)
+        val shown = checkNotNull(form.pendingDeficit)
+        assertEquals(-30_000L, shown.balanceAfter)
         assertEquals(50_000L, repo.data.value.totalBalance)
         assertEquals(50_000L, dao.stored.wallets.single().balance)
+
+        repo.updateAndAwait { it.addTxn("Đi xe", 10_000, TxType.EXPENSE, "transport", "cash") }
+        val writesBeforeConfirm = dao.writes
+        assertFalse(form.save(shown))
+        val updated = checkNotNull(form.pendingDeficit)
+        assertEquals(-40_000L, updated.balanceAfter)
+        assertEquals(writesBeforeConfirm, dao.writes)
+        assertTrue(form.save(updated))
+        assertEquals(writesBeforeConfirm + 1, dao.writes)
+        repo.closeUser()
+        repo.openUser(session)
+        assertEquals(-40_000L, repo.data.value.totalBalance)
+        assertEquals(80_000L, repo.data.value.txns.first().amount)
     }
 
     @Test fun queuedChangeCannotCrossLogout() = runBlocking {

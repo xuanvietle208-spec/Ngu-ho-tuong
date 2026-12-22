@@ -8,6 +8,7 @@ import com.example.myapp.data.TxType
 import com.example.myapp.data.Wallet
 import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
+import com.example.myapp.domain.postDueTransactions
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.AppViewModel
 import com.example.myapp.ui.viewmodel.FinanceWriteViewModel
@@ -420,14 +421,117 @@ class ViewModelTest {
     }
 
     @Test
-    fun rejectExpenseWhenBalanceInsufficient() = runTest {
+    fun zeroBalanceExpenseRequiresConfirmationAndCancelKeepsForm() = runTest {
         val repo = FakeFinance()
+        val initial = com.example.myapp.data.createInitialData()
+        repo.data.value = initial
         val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        vm.note = "Ăn sáng"
+        vm.onAmount("25000")
 
+        assertFalse(vm.save())
+        assertNull(vm.amountError)
+        val shown = checkNotNull(vm.pendingDeficit)
+        assertEquals("cash", shown.wallet.id)
+        assertEquals(-25_000L, shown.balanceAfter)
+        assertEquals(initial, repo.data.value)
+
+        vm.cancelDeficit()
+        assertNull(vm.pendingDeficit)
+        assertFalse(vm.save(shown))
+        assertEquals(initial, repo.data.value)
+        assertEquals("25000", vm.amount)
+        assertEquals("Ăn sáng", vm.note)
+
+        assertFalse(vm.save())
+        val confirmed = checkNotNull(vm.pendingDeficit)
+        assertTrue(vm.save(confirmed))
+        assertNull(vm.pendingDeficit)
+        assertFalse(vm.save(confirmed))
+        assertEquals(-25_000L, repo.data.value.totalBalance)
+        assertEquals("Ăn sáng", repo.data.value.txns.single().title)
+    }
+
+    @Test fun expenseChecksOnlyTheChosenWalletAndWarnsAgainWhenAlreadyNegative() = runTest {
+        val repo = FakeFinance()
+        repo.data.value = FinanceData(wallets = listOf(
+            Wallet("other", "Ngân hàng", 100_000, "bank"),
+            Wallet("cash", "Tiền mặt", 10_000, "cash"),
+        ))
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        vm.walletId = "cash"
+        vm.onAmount("15000")
+        assertFalse(vm.save())
+        val first = checkNotNull(vm.pendingDeficit)
+        assertEquals(-5_000L, first.balanceAfter)
+        assertTrue(vm.save(first))
+        assertFalse(vm.save())
+        val second = checkNotNull(vm.pendingDeficit)
+        assertEquals(-20_000L, second.balanceAfter)
+        assertTrue(vm.save(second))
+        assertEquals(listOf(100_000L, -20_000L), repo.data.value.wallets.map { it.balance })
+    }
+
+    @Test fun spendingExactBalanceNeedsNoConfirmation() = runTest {
+        val repo = FakeFinance()
+        repo.data.value = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 10_000, "cash")))
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        vm.onAmount("10000")
+        assertTrue(vm.save())
+        assertNull(vm.pendingDeficit)
+        assertEquals(0L, repo.data.value.totalBalance)
+    }
+
+    @Test fun confirmationDoesNotAllowFutureMonthlyExpensesToOverdraw() = runTest {
+        val repo = FakeFinance()
+        repo.data.value = com.example.myapp.data.createInitialData()
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        vm.recurring = true
+        vm.onAmount("50000")
+        assertFalse(vm.save())
+        assertTrue(vm.save(checkNotNull(vm.pendingDeficit)))
+        val saved = repo.data.value
+        val due = checkNotNull(saved.txns.single().nextRepeatDay)
+        assertEquals(saved, saved.postDueTransactions(due))
+    }
+
+    @Test fun expenseCannotWrapNegativeBalanceIntoPositive() = runTest {
+        val repo = FakeFinance()
+        val initial = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", Long.MIN_VALUE, "cash")))
+        repo.data.value = initial
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        vm.onAmount("1")
+        assertFalse(vm.save())
+        assertNull(vm.pendingDeficit)
+        assertEquals("Số dư sau khi chi vượt giới hạn", vm.amountError)
+        assertEquals(initial, repo.data.value)
+    }
+
+    @Test fun staleConfirmationCannotAuthorizeAnotherAmountOrWallet() = runTest {
+        val repo = FakeFinance()
+        val initial = com.example.myapp.data.createInitialData().addWallet("Ví phụ", 0)
+        repo.data.value = initial
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE)
+        vm.onAmount("10000")
+        assertFalse(vm.save())
+        val shown = checkNotNull(vm.pendingDeficit)
+        vm.onAmount("20000")
+        assertFalse(vm.save(shown))
+        assertFalse(vm.save())
+        val updated = checkNotNull(vm.pendingDeficit)
+        vm.walletId = initial.wallets.last().id
+        assertFalse(vm.save(updated))
+        assertEquals(initial, repo.data.value)
+    }
+
+    @Test fun transferStillRequiresEnoughMoney() = runTest {
+        val repo = FakeFinance()
+        val vm = AddTxnViewModel(repo, TxType.TRANSFER)
         vm.walletId = "cash"
         vm.onAmount("999999999")
 
         assertFalse(vm.save())
+        assertNull(vm.pendingDeficit)
         assertEquals("Số dư ví không đủ", vm.amountError)
         assertEquals(SampleData, repo.data.value)
     }

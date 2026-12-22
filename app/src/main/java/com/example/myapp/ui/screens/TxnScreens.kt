@@ -49,6 +49,7 @@ import com.example.myapp.ui.navigation.LocalNav
 import com.example.myapp.ui.viewmodel.appViewModel
 import com.example.myapp.ui.icon
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
+import com.example.myapp.ui.viewmodel.ExpenseDeficit
 import com.example.myapp.data.TxType
 import com.example.myapp.data.vnd
 import com.example.myapp.domain.FinanceDate
@@ -76,17 +77,18 @@ private fun grouped(s: String): String = if (s.isEmpty()) "" else s.toLong().vnd
 
 // ---------------- S09 Thêm giao dịch ----------------
 @Composable
-fun AddTxnScreen(initial: TxType) {
+fun AddTxnScreen(initial: TxType, hideBalance: Boolean) {
     val c = AppTheme.colors
     val nav = LocalNav.current
     val vm = appViewModel { AddTxnViewModel(finance, initial) }
     val writes = financeWrites()
-    val save = {
+    fun submit(confirmed: ExpenseDeficit? = null) {
         val entry = nav.current
         writes.submit {
-            if (vm.save() && nav.current === entry) nav.pop()
+            if (vm.save(confirmed) && nav.current === entry) nav.pop()
         }
     }
+    val save = { submit() }
     val data by vm.data.collectAsStateWithLifecycle()
     val t = vm.type
     val today = rememberToday()
@@ -241,6 +243,20 @@ fun AddTxnScreen(initial: TxType) {
             // Bàn phím số riêng cho ô số tiền; không hiện cùng lúc với bàn phím hệ thống (nhập ghi chú).
             if (showPad) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
         }
+    }
+    vm.pendingDeficit?.let { preview ->
+        DeficitDialog(
+            title = "Cảnh báo thâm hụt",
+            description = if (hideBalance) "Khoản chi ${preview.amount.vnd()} vượt số dư ví."
+                else "Số dư hiện tại là ${preview.wallet.balance.vnd()}.\nBạn sắp chi ${preview.amount.vnd()}.",
+            walletName = preview.wallet.name,
+            balanceAfter = if (hideBalance) null else preview.balanceAfter,
+            balanceLabel = "Số dư sau khi chi",
+            message = "Bạn vẫn muốn thêm khoản chi này?",
+            confirmLabel = "Vẫn thêm",
+            onCancel = vm::cancelDeficit,
+            onConfirm = { submit(preview) },
+        )
     }
     if (showDatePicker) {
         DayPickerDialog(
