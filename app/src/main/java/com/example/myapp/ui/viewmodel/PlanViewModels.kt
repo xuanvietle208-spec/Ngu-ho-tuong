@@ -314,8 +314,16 @@ class PlanViewModel(
 
     // Mở hộp thoại nạp tiền
     fun openDeposit(index: Int) {
-        val goal = data.value.goals.getOrNull(index)
-            ?: return
+        openDeposit(data.value.goals.getOrNull(index) ?: return)
+    }
+
+    /**
+     * Mở hộp thoại cho đúng mục tiêu [goal] người dùng vừa bấm (đối tượng đang hiển thị), không đọc lại
+     * theo vị trí: danh sách có thể đã đổi giữa lúc vẽ và lúc bấm. Mục tiêu không còn nguyên vẹn thì bỏ qua.
+     */
+    fun openDeposit(goal: Goal) {
+        val index = data.value.goals.indexOfFirst { it === goal }
+        if (index < 0) return
 
         if (goal.isCompleted) return
 
@@ -341,8 +349,12 @@ class PlanViewModel(
     }
 
     fun openWithdraw(index: Int) {
-        val goal = data.value.goals.getOrNull(index)
-            ?: return
+        openWithdraw(data.value.goals.getOrNull(index) ?: return)
+    }
+
+    fun openWithdraw(goal: Goal) {
+        val index = data.value.goals.indexOfFirst { it === goal }
+        if (index < 0) return
 
         if (goal.saved <= 0L) return
 

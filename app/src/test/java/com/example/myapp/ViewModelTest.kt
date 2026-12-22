@@ -1612,6 +1612,28 @@ class ViewModelTest {
     }
 
     @Test
+    fun openingDialogUsesTheGoalThatWasShownNotTheOneNowAtThatPosition() = runTest {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo, showGoals = true)
+        val shown = repo.data.value.goals[0] // đang hiển thị ở vị trí 0: "Quỹ du lịch Nhật"
+        repo.data.update { it.copy(goals = it.goals.reversed()) } // đổi thứ tự trước khi bấm
+
+        vm.openDeposit(shown)
+        assertEquals("Quỹ du lịch Nhật", vm.selectedGoal?.name)
+        vm.selectDepositWallet("cash")
+        vm.onDepositAmount("100000")
+        assertTrue(vm.saveDeposit())
+        assertEquals(shown.saved + 100_000, repo.data.value.goals.first { it.name == "Quỹ du lịch Nhật" }.saved)
+        assertEquals(SampleData.goals[1].saved, repo.data.value.goals.first { it.name == "Mua laptop" }.saved)
+
+        // Mục tiêu đã thay đổi hoặc bị xóa thì không mở hộp thoại cho mục tiêu khác.
+        vm.closeDeposit()
+        vm.openWithdraw(shown)
+        assertNull(vm.selectedGoal)
+        assertNull(vm.depositIndex)
+    }
+
+    @Test
     fun depositIsRefusedIfTheChosenGoalWasRemoved() = runTest {
         val repo = FakeFinance()
         val vm = PlanViewModel(repo, showGoals = true)
