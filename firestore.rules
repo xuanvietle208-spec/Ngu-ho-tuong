@@ -250,12 +250,13 @@ service cloud.firestore {
             && validExpense(request.resource.data)
             && bumped();
 
+        // Người ghi hoặc chủ nhóm được hủy, để khoản chi ghi sai không nằm mãi trong sổ.
         // Chỉ hủy được khoản chi mà người trả và mọi người cùng chia vẫn còn trong nhóm;
         // nếu không, hủy sau khi ai đó rời nhóm sẽ làm phát sinh nợ không thanh toán được.
         allow update: if member()
             && live()
             && bumped()
-            && resource.data.author == request.auth.uid
+            && (resource.data.author == request.auth.uid || groupOwner())
             && get(groupPath()).data.memberUids.hasAll(resource.data.participants)
             && resource.data.paidBy in get(groupPath()).data.memberUids
 

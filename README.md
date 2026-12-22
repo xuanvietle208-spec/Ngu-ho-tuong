@@ -44,6 +44,7 @@ Bài tập lớn môn **Nhập môn Công nghệ phần mềm (IT3180)**, Đại
 **Chia tiền nhóm (trực tuyến)**
 - Tạo nhóm, mời bằng mã có hạn 10 phút, chủ nhóm duyệt người vào
 - Ghi khoản chi chung, chia đều cho những người tham gia
+- Người ghi hoặc chủ nhóm hủy được khoản chi ghi sai
 - Tính ai nợ ai và gợi ý cách trả; người nhận xác nhận khoản đã trả
 - Đổi tên, xóa nhóm, mời thành viên ra, rời nhóm
 
