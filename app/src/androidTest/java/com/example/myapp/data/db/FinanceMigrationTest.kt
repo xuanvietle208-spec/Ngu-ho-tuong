@@ -72,6 +72,8 @@ class FinanceMigrationTest {
         assertEquals(-80000L, data.wallets.single().balance)
         assertEquals(80000L, data.goals.single().saved)
         assertEquals(21L, data.txns.single().id)
+        // Migration khởi tạo bộ đếm id theo id lớn nhất đang có (giao dịch 21), không để về 0.
+        assertEquals(21L, data.lastId)
         assertNull(data.txns.single().nextRepeatDay)
         if (customCategory) assertEquals("Bữa trưa", data.categories.single().name)
         else assertTrue(data.categories.isEmpty())
@@ -132,7 +134,8 @@ class FinanceMigrationTest {
                 val deleted = edited.deleteTxn(edited.txns[25])
                 dao.saveChanges(edited, deleted)
                 assertEquals(deleted, dao.load().toModel())
-                val restored = before.copy(txns = before.txns.reversed())
+                // toModel() nâng bộ đếm id lên ít nhất bằng id lớn nhất, nên dữ liệu mong đợi cũng phải vậy.
+                val restored = before.copy(txns = before.txns.reversed(), lastId = deleted.lastId).withIdFloor()
                 dao.saveChanges(deleted, restored)
                 assertEquals(restored, dao.load().toModel())
             }
