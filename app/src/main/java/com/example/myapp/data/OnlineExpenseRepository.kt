@@ -85,6 +85,11 @@ data class OnlineExpense(
     // Số tiền chưa chia cho ai; âm là các phần đã vượt khoản chi
     val sharesLeft: Long get() = amount - (shares?.values?.sum() ?: amount)
 
+    // Chia đều, hoặc các phần đã đủ người và cộng đúng khoản chi
+    val sharesReady: Boolean
+        get() = shares == null ||
+                (participants.size <= MAX_CUSTOM_SHARES && sharesError(amount, participants, shares) == null)
+
     fun toggleParticipant(who: String): OnlineExpense =
         if (who in participants) copy(participants = participants - who, shares = shares?.minus(who))
         else copy(participants = participants + who)

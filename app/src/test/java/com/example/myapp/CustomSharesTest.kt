@@ -56,6 +56,24 @@ class CustomSharesTest {
         assertEquals(missing, rejected(dinner.copy(shares = mapOf("an" to 350_000L, "binh" to -100_000L, "chi" to 50_000L))))
     }
 
+    @Test fun saveIsBlockedUntilEveryPartIsFilled() {
+        assertTrue(dinner.sharesReady)
+        assertTrue(dinner.copy(shares = null).sharesReady)
+        assertFalse(dinner.withShare("chi", 30_000L).sharesReady)
+        assertFalse(dinner.withShare("chi", 70_000L).sharesReady)
+
+        // Tổng đã khớp nhưng Chi chưa có số tiền: chưa lưu được, bỏ chọn Chi thì được
+        val matched = dinner.copy(shares = mapOf("an" to 200_000L, "binh" to 100_000L))
+        assertEquals(0L, matched.sharesLeft)
+        assertFalse(matched.sharesReady)
+        assertTrue(matched.toggleParticipant("chi").sharesReady)
+
+        val ids = List(MAX_CUSTOM_SHARES + 1) { "m$it" }
+        val crowd = dinner.copy(amount = ids.size * 1_000L, participants = ids, shares = ids.associateWith { 1_000L })
+        assertFalse(crowd.sharesReady)
+        assertTrue(crowd.copy(shares = null).sharesReady)
+    }
+
     @Test fun customSplitIsLimitedToWhatTheRulesCanCheck() {
         fun row(size: Int): Pair<SharedGroup, OnlineExpense> {
             val ids = List(size) { "m$it" }

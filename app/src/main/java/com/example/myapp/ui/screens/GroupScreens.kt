@@ -904,7 +904,7 @@ private fun CustomShares(
         left > 0L -> Text("Còn thiếu ${left.vnd()}", style = AppType.bodyBold, color = c.expense)
         left < 0L -> Text("Vượt ${(-left).vnd()} so với khoản chi", style = AppType.bodyBold, color = c.expense)
         row.participants.any { it !in shares } ->
-            Text("Còn người chưa có số tiền", style = AppType.bodyBold, color = c.expense)
+            Text("Còn người chưa có số tiền. Bỏ chọn người không phải trả.", style = AppType.bodyBold, color = c.expense)
         row.amount > 0L -> Text("Đã khớp với khoản chi", style = AppType.bodyBold, color = c.primary)
     }
 }
@@ -966,7 +966,7 @@ private fun ExpenseForm(
             }
             row.shares?.let { shares -> CustomShares(state.members, shares, book, vm, row) }
             if (vm.message.isNotBlank()) Notice(vm.message, error = true)
-            AppButton("Lưu khoản chi", { vm.save(state.group, uid) }, enabled = !vm.busy && row.sharesLeft == 0L)
+            AppButton("Lưu khoản chi", { vm.save(state.group, uid) }, enabled = !vm.busy && row.sharesReady)
             Spacer(Modifier.height(16.dp))
         }
     }
