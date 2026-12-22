@@ -213,10 +213,18 @@ data class FinanceData(
             .sortedByDescending { it.second }
 
     // ---- Thao tác ----
-    private fun nextId(): Long {
+    /**
+     * Id mới, không trùng id đang có và không lấy lại id của giao dịch/ví đã xóa.
+     *
+     * Chỉ lấy "id lớn nhất + 1" thì xóa giao dịch mới nhất rồi thêm giao dịch khác sẽ nhận lại đúng
+     * id cũ, dễ gây nhầm ở chỗ còn giữ id (hoàn tác, lịch lặp). Vì vậy id không nhỏ hơn thời điểm
+     * hiện tại (mili giây): id đã cấp luôn nhỏ hơn thời điểm cấp id sau. Nhiều id trong cùng mili giây
+     * vẫn khác nhau nhờ "lớn nhất + 1". Chỉ khi đồng hồ máy bị chỉnh lùi mới có thể trùng lại.
+     */
+    private fun nextId(now: Long = System.currentTimeMillis()): Long {
         val maxTxn = txns.maxOfOrNull { it.id } ?: 0L
         val maxWallet = wallets.mapNotNull { it.id.removePrefix("w").toLongOrNull() }.maxOrNull() ?: 0L
-        return maxOf(100L, maxTxn + 1, maxWallet + 1)
+        return maxOf(100L, maxTxn + 1, maxWallet + 1, now)
     }
 
     private fun List<Wallet>.adjust(walletId: String, delta: Long) =

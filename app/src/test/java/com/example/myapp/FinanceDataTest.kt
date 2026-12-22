@@ -193,4 +193,36 @@ class FinanceDataTest {
             assertEquals("Ví nguồn không tồn tại", e.message)
         }
     }
+
+    @Test fun deletedTxnIdIsNotReused() {
+        val added = data.addTxn("Phở", 50_000, TxType.EXPENSE, "food", "cash")
+        val first = added.txns.first()
+        val afterDelete = added.deleteTxn(first)
+        Thread.sleep(2) // sang mili giây khác
+
+        val again = afterDelete.addTxn("Bún", 40_000, TxType.EXPENSE, "food", "cash").txns.first()
+
+        org.junit.Assert.assertNotEquals(first.id, again.id)
+        org.junit.Assert.assertTrue(again.id > first.id)
+    }
+
+    @Test fun idsStayUniqueWithinTheSameMillisecond() {
+        var d = data
+        repeat(50) { d = d.addTxn("x$it", 1, TxType.INCOME, "salary", "cash") }
+        assertEquals(d.txns.size, d.txns.map { it.id }.toSet().size)
+        // Giao dịch thêm sau có id lớn hơn, nên thứ tự "mới nhất trước" trong cùng ngày vẫn đúng.
+        val added = d.txns.take(50).map { it.id }
+        assertEquals(added.sortedDescending(), added)
+    }
+
+    @Test fun deletedWalletIdIsNotReused() {
+        val withWallet = data.addWallet("Ví tạm", 0)
+        val wallet = withWallet.wallets.last()
+        val removed = withWallet.deleteWallet(wallet.id)
+        Thread.sleep(2)
+
+        val again = removed.addWallet("Ví mới", 0).wallets.last()
+
+        org.junit.Assert.assertNotEquals(wallet.id, again.id)
+    }
 }
