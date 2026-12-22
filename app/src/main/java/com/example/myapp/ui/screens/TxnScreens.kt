@@ -89,10 +89,10 @@ fun AddTxnScreen(initial: TxType, hideBalance: Boolean, editId: Long? = null) {
     }
     val saveLabel = if (vm.isEditing) "Lưu thay đổi" else "Lưu giao dịch"
     val writes = financeWrites()
-    fun submit(confirmed: ExpenseDeficit? = null) {
+    fun submit(confirmed: ExpenseDeficit? = null, confirmedEdit: List<ExpenseDeficit>? = null) {
         val entry = nav.current
         writes.submit {
-            if (vm.save(confirmed) && nav.current === entry) nav.pop()
+            if (vm.save(confirmed, confirmedEdit) && nav.current === entry) nav.pop()
         }
     }
     val save = { submit() }
@@ -256,20 +256,30 @@ fun AddTxnScreen(initial: TxType, hideBalance: Boolean, editId: Long? = null) {
             if (showPad) NumberPad { vm.onAmount(padInput(vm.amount, it)) }
         }
     }
-    vm.pendingDeficit?.takeIf { vm.isEditing }?.let { preview ->
-        DeficitDialog(
-            title = "Số dư ví sẽ âm",
-            description = "Sau khi sửa, ví bị giảm ${preview.amount.vnd()}.",
-            walletName = preview.wallet.name,
-            balanceAfter = if (hideBalance) null else preview.balanceAfter,
-            balanceLabel = "Số dư sau khi sửa",
-            message = "Bạn vẫn muốn lưu thay đổi này?",
-            confirmLabel = "Vẫn lưu",
-            onCancel = vm::cancelDeficit,
-            onConfirm = { submit(preview) },
+    vm.pendingEditDeficits?.let { deficits ->
+        // Một lần sửa có thể làm âm cả hai ví: liệt kê đủ để người dùng xác nhận đúng những gì sẽ xảy ra.
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = vm::cancelDeficit,
+            title = { Text(if (deficits.size > 1) "${deficits.size} ví sẽ âm" else "Số dư ví sẽ âm") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    deficits.forEach { d ->
+                        Text(
+                            if (hideBalance) "• ${d.wallet.name} bị giảm và xuống dưới 0"
+                            else "• ${d.wallet.name}: ${d.wallet.balance.vnd()} → ${d.balanceAfter.vnd()}",
+                            style = AppType.bodyStrong, color = c.text,
+                        )
+                    }
+                    Text("Bạn vẫn muốn lưu thay đổi này?", style = AppType.body, color = c.textMuted)
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton({ submit(confirmedEdit = deficits) }) { Text("Vẫn lưu", color = c.expense) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(vm::cancelDeficit) { Text("Hủy") } },
         )
     }
-    vm.pendingDeficit?.takeUnless { vm.isEditing }?.let { preview ->
+    vm.pendingDeficit?.let { preview ->
         DeficitDialog(
             title = "Cảnh báo thâm hụt",
             description = if (hideBalance) "Khoản chi ${preview.amount.vnd()} vượt số dư ví."

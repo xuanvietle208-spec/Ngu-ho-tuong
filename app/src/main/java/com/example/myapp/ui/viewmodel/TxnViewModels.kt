@@ -43,12 +43,13 @@ internal suspend fun FinanceRepository.saveTransaction(
 }
 
 /**
- * Ví bị sửa làm số dư âm thêm: số dư giảm so với trước khi sửa và xuống dưới 0.
+ * Mọi ví bị sửa làm số dư âm thêm: số dư giảm so với trước khi sửa và xuống dưới 0.
+ * Một lần sửa có thể chạm hai ví (đổi ví, đổi loại, chuyển ví) nên phải liệt kê đủ, không chỉ ví đầu tiên.
  * Dùng chung [ExpenseDeficit]: [ExpenseDeficit.amount] là phần số dư bị giảm.
  */
-internal fun editDeficit(before: FinanceData, after: FinanceData): ExpenseDeficit? =
-    before.wallets.firstNotNullOfOrNull { old ->
-        val now = after.wallets.firstOrNull { it.id == old.id }?.balance ?: return@firstNotNullOfOrNull null
+internal fun editDeficits(before: FinanceData, after: FinanceData): List<ExpenseDeficit> =
+    before.wallets.mapNotNull { old ->
+        val now = after.wallets.firstOrNull { it.id == old.id }?.balance ?: return@mapNotNull null
         if (now < 0 && now < old.balance) ExpenseDeficit(old, old.balance - now) else null
     }
 
@@ -67,7 +68,7 @@ internal suspend fun FinanceRepository.saveEdit(
     toWalletId: String?,
     day: Int,
     recurring: Boolean,
-    allowDeficit: (ExpenseDeficit) -> Boolean = { false },
+    allowDeficit: (List<ExpenseDeficit>) -> Boolean = { false },
 ): String? {
     var problem: String? = null
     updateAndAwait { current ->
@@ -77,12 +78,14 @@ internal suspend fun FinanceRepository.saveEdit(
             problem = e.message ?: "Không thể sửa giao dịch"
             return@updateAndAwait current
         }
-        val deficit = editDeficit(current, next) ?: return@updateAndAwait next
-        if (type == TxType.TRANSFER && deficit.wallet.id == walletId) {
+        val deficits = editDeficits(current, next)
+        if (deficits.isEmpty()) return@updateAndAwait next
+        if (type == TxType.TRANSFER && deficits.any { it.wallet.id == walletId }) {
             problem = "Số dư ví không đủ"
             return@updateAndAwait current
         }
-        if (allowDeficit(deficit)) next else {
+        // Xác nhận phải khớp toàn bộ danh sách ví bị âm tính trên dữ liệu mới nhất.
+        if (allowDeficit(deficits)) next else {
             problem = ""
             current
         }
@@ -134,15 +137,22 @@ class AddTxnViewModel(
     internal var pendingDeficit by mutableStateOf<ExpenseDeficit?>(null)
         private set
 
+    /** Các ví sẽ bị âm nếu lưu bản sửa, chờ người dùng xác nhận. */
+    internal var pendingEditDeficits by mutableStateOf<List<ExpenseDeficit>?>(null)
+        private set
+
     val categories get() = finance.data.value.effectiveCategories.filter { it.type == type }
     private val amountValue get() = amount.toLongOrNull() ?: 0L
     // Khi sửa, số dư dùng để kiểm tra là số dư nếu chưa có giao dịch cũ.
     private val selectedWallet: Wallet?
         get() {
             val d = finance.data.value
-            val wallets = editing?.takeIf { it in d.txns }?.let(d::walletsAfterDeletion) ?: d.wallets
+            val wallets = editing?.let { e -> d.txns.firstOrNull { it.id == e.id } }?.let(d::walletsAfterDeletion) ?: d.wallets
             return wallets.firstOrNull { it.id == walletId }
         }
+
+    private val currentBalance: Long?
+        get() = finance.data.value.wallets.firstOrNull { it.id == walletId }?.balance
 
     private var tooLong by mutableStateOf(false)
     val amountError: String?
@@ -153,7 +163,10 @@ class AddTxnViewModel(
             return when {
                 amountValue <= 0 -> "Số tiền phải lớn hơn 0"
                 balance == null -> "Không tìm thấy ví"
-                type == TxType.TRANSFER && amountValue > balance -> "Số dư ví không đủ"
+                // Chỉ chặn khi chuyển làm ví nguồn âm thêm so với hiện tại. Khi sửa, ví đã âm sẵn mà
+                // không trừ thêm (ví dụ chỉ đổi ghi chú) thì vẫn lưu được.
+                type == TxType.TRANSFER && amountValue > balance &&
+                    amountValue > balance - (currentBalance ?: balance) -> "Số dư ví không đủ"
                 type == TxType.EXPENSE && balance < Long.MIN_VALUE + amountValue -> "Số dư sau khi chi vượt giới hạn"
                 else -> null
             }
@@ -188,12 +201,17 @@ class AddTxnViewModel(
 
     fun cancelDeficit() {
         pendingDeficit = null
+        pendingEditDeficits = null
     }
 
     /** Chỉ dùng một lần xác nhận cho đúng ví và khoản chi đã hiển thị. */
-    internal suspend fun save(confirmed: ExpenseDeficit? = null): Boolean {
-        if (confirmed !== pendingDeficit) return false
+    internal suspend fun save(
+        confirmed: ExpenseDeficit? = null,
+        confirmedEdit: List<ExpenseDeficit>? = null,
+    ): Boolean {
+        if (confirmed !== pendingDeficit || confirmedEdit !== pendingEditDeficits) return false
         pendingDeficit = null
+        pendingEditDeficits = null
         saveError = null
         if (missing) {
             saveError = "Giao dịch không còn tồn tại"
@@ -234,8 +252,8 @@ class AddTxnViewModel(
                 day = day,
                 recurring = recurring,
                 allowDeficit = { latest ->
-                    if (latest != confirmed) pendingDeficit = latest
-                    latest == confirmed
+                    if (latest != confirmedEdit) pendingEditDeficits = latest
+                    latest == confirmedEdit
                 },
             )
             if (!problem.isNullOrEmpty()) saveError = problem

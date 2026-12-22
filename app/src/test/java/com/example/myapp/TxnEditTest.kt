@@ -204,13 +204,61 @@ class TxnEditTest {
         val vm = AddTxnViewModel(repo, TxType.EXPENSE, editId = id)
         vm.onAmount("80000")
         assertFalse(vm.save())
-        val warning = vm.pendingDeficit
+        val warning = vm.pendingEditDeficits
         assertNotNull(warning)
-        assertEquals(-30_000L, warning!!.balanceAfter)
+        assertEquals(listOf(-30_000L), warning!!.map { it.balanceAfter })
         assertNull(vm.saveError)
         assertEquals(start, repo.data.value)
-        assertTrue(vm.save(warning))
+        assertTrue(vm.save(confirmedEdit = warning))
         assertEquals(-30_000L, repo.data.value.balance("a"))
+    }
+
+    @Test fun editThatOverdrawsTwoWalletsListsBothAndNeedsBothConfirmed() = runTest {
+        // A, B đều 0 đ. Sửa khoản thu 100.000 của A thành khoản chi 60.000 của B: cả hai ví đều âm.
+        val start = FinanceData(wallets = listOf(Wallet("a", "A", 0, "cash"), Wallet("b", "B", 0, "cash")),
+            txns = listOf(Txn(1, "Thu", "gift", "a", amount = 100_000, type = TxType.INCOME, day = 20261201)))
+        val repo = EditFakeFinance(start)
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE, editId = 1)
+        vm.onType(TxType.EXPENSE)
+        vm.walletId = "b"
+        vm.onAmount("60000")
+        assertFalse(vm.save())
+        val warning = vm.pendingEditDeficits!!
+        assertEquals(listOf("a" to -100_000L, "b" to -60_000L), warning.map { it.wallet.id to it.balanceAfter })
+        assertEquals(start, repo.data.value)
+
+        // Xác nhận cũ không dùng được nếu số dư đã đổi (danh sách tính lại khác đi).
+        repo.updateAndAwait { it.copy(wallets = it.wallets.map { w -> if (w.id == "b") w.copy(balance = 10_000) else w }) }
+        assertFalse(vm.save(confirmedEdit = warning))
+        val fresh = vm.pendingEditDeficits!!
+        assertEquals(listOf("a" to -100_000L, "b" to -50_000L), fresh.map { it.wallet.id to it.balanceAfter })
+        assertTrue(vm.save(confirmedEdit = fresh))
+        assertEquals(listOf(-100_000L, -50_000L), repo.data.value.wallets.map { it.balance })
+    }
+
+    @Test fun onlyChangingNoteOfTransferFromNegativeWalletIsAllowed() = runTest {
+        // Đã chuyển 100.000 rồi chi tiếp nên ví nguồn còn -10.000. Sửa ghi chú không đổi số dư nào.
+        val start = FinanceData(wallets = listOf(Wallet("a", "A", 100_000, "bank"), Wallet("b", "B", 0, "cash")))
+            .addTxn("Chuyển", 100_000, TxType.TRANSFER, "transfer", "a", "b", day = 20261201)
+            .addTxn("Ăn", 10_000, TxType.EXPENSE, "food", "a", day = 20261202)
+        val id = start.txns.last().id
+        val repo = EditFakeFinance(start)
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE, editId = id)
+        vm.note = "Chuyển tiết kiệm"
+        assertTrue(vm.save())
+        assertNull(vm.amountError)
+        assertEquals("Chuyển tiết kiệm", repo.data.value.txn(id).title)
+        assertEquals(listOf(-10_000L, 100_000L), repo.data.value.wallets.map { it.balance })
+
+        // Nhưng chuyển nhiều hơn làm ví nguồn âm thêm thì vẫn bị chặn như khi thêm.
+        val more = AddTxnViewModel(repo, TxType.EXPENSE, editId = id)
+        more.onAmount("100001")
+        assertFalse(more.save())
+        assertEquals("Số dư ví không đủ", more.amountError)
+        // Chuyển ít hơn thì ví nguồn bớt âm: cho phép.
+        more.onAmount("50000")
+        assertTrue(more.save())
+        assertEquals(listOf(40_000L, 50_000L), repo.data.value.wallets.map { it.balance })
     }
 
     @Test fun editRefusedWhenTransactionChangedMeanwhile() = runTest {
