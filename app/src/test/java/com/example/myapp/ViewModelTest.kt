@@ -1649,4 +1649,124 @@ class ViewModelTest {
         assertEquals(SampleData.goals[1].saved, repo.data.value.goals.single().saved) // không nạp nhầm
         assertEquals(SampleData.totalBalance, repo.data.value.totalBalance)
     }
+    @Test fun reportViewModelOverviewFiltersByMonthAndSelectedDay() {
+        val repo = FakeFinance()
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val range = vm.overviewMonthRange(20261207)
+
+        val monthTxns = vm.overviewTransactions(repo.data.value, range)
+        assertTrue(monthTxns.isNotEmpty())
+        assertTrue(monthTxns.none { it.type == TxType.TRANSFER })
+
+        val activeDays = vm.overviewDaysWithActivity(repo.data.value, range)
+        assertTrue(20261207 in activeDays)
+
+        vm.selectOverviewDay(20261207)
+        val dayTxns = vm.overviewTransactions(repo.data.value, range)
+        assertTrue(dayTxns.isNotEmpty())
+        assertTrue(dayTxns.all { it.day == 20261207 })
+
+        vm.selectOverviewDay(20261207)
+        assertNull(vm.selectedOverviewDay)
+        assertEquals(monthTxns.size, vm.overviewTransactions(repo.data.value, range).size)
+    }
+
+    @Test fun overviewDropsSelectedDayWhenMonthChangesByItself() {
+        val repo = FakeFinance()
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val november = vm.overviewMonthRange(20261130)
+        vm.selectOverviewDay(20261130) // chọn 30/11 khi đang ở tháng 11
+        assertEquals(20261130, vm.overviewDay(november))
+
+        // Qua nửa đêm: today = 1/12, offset vẫn 0 nên tháng hiển thị là tháng 12.
+        val december = vm.overviewMonthRange(20261201)
+        assertNull(vm.overviewDay(december))
+        // Danh sách là cả tháng 12, không phải ngày 30/11 của tháng cũ.
+        val shown = vm.overviewTransactions(repo.data.value, december)
+        assertTrue(shown.isNotEmpty())
+        assertTrue(shown.all { december.containsDate(it.day) })
+        assertEquals(december, vm.overviewExportRange(december))
+
+        vm.syncOverviewDay(december)
+        assertNull(vm.selectedOverviewDay)
+    }
+
+    @Test fun overviewExportUsesSelectedDayOnlyWhileItBelongsToTheMonth() {
+        val repo = FakeFinance()
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val december = vm.overviewMonthRange(20261207)
+        assertEquals(december, vm.overviewExportRange(december))
+        vm.selectOverviewDay(20261205)
+        val day = vm.overviewExportRange(december)
+        assertEquals(20261205, day.startDate)
+        assertEquals(20261205, day.endDate)
+        // Ngày còn hợp lệ thì syncOverviewDay không đụng vào.
+        vm.syncOverviewDay(december)
+        assertEquals(20261205, vm.selectedOverviewDay)
+    }
+
+    @Test fun overviewKeepsEveryTransactionOfABusyMonthSoPagingOnlyAffectsDrawing() {
+        // 500 giao dịch trong tháng 12: danh sách đầy đủ, mới nhất trước; giao diện chỉ vẽ từng trang.
+        val repo = FakeFinance()
+        var d = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 0, "cash")))
+        repeat(500) { i ->
+            d = d.addTxn("g$i", 1_000L, TxType.EXPENSE, "food", "cash", day = 20261201 + i % 7)
+        }
+        repo.data.value = d
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val range = vm.overviewMonthRange(20261207)
+        val all = vm.overviewTransactions(d, range)
+        assertEquals(500, all.size)
+        assertEquals(all.sortedWith(compareByDescending<com.example.myapp.data.Txn> { it.day }.thenByDescending { it.id }), all)
+        val page = all.take(com.example.myapp.ui.viewmodel.ReportViewModel.OVERVIEW_PAGE)
+        assertEquals(30, page.size)
+        assertEquals(500_000L, all.sumOf { it.amount }) // tổng tính trên toàn bộ, không trên trang
+    }
+
+    @Test fun overviewDayTotalDoesNotChangeWhenLoadingMorePages() {
+        // Đúng kịch bản của reviewer: một ngày có 1 khoản thu 100.000đ rồi 30 khoản chi 1.000đ.
+        val day = 20261207
+        var d = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 0, "cash")))
+            .addTxn("Thu", 100_000L, TxType.INCOME, "salary", "cash", day = day)
+        repeat(30) { d = d.addTxn("Chi $it", 1_000L, TxType.EXPENSE, "food", "cash", day = day) }
+        val repo = FakeFinance()
+        repo.data.value = d
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val all = vm.overviewTransactions(d, vm.overviewMonthRange(day)) // mới nhất trước: 30 khoản chi, khoản thu ở cuối
+        assertEquals(31, all.size)
+
+        val page = com.example.myapp.ui.viewmodel.ReportViewModel.OVERVIEW_PAGE
+        val firstPage = all.take(page)
+        assertTrue(firstPage.none { it.type == TxType.INCOME }) // khoản thu nằm ở trang sau
+        // Tổng tính trên trang đầu sẽ sai (-30.000đ); tổng đúng là +70.000đ trước và sau khi "Xem thêm".
+        assertEquals(-30_000L, firstPage.sumOf { -it.amount })
+        val nets = com.example.myapp.ui.viewmodel.ReportViewModel.overviewDayNets(all)
+        assertEquals(70_000L, nets[day])
+        assertEquals(nets, com.example.myapp.ui.viewmodel.ReportViewModel.overviewDayNets(all.take(page * 2)))
+    }
+
+    @Test fun overviewDayNetsSplitsDaysAndIgnoresTransfers() {
+        val a = com.example.myapp.data.Txn(1, "a", "salary", "cash", amount = 500, type = TxType.INCOME, day = 20261201)
+        val b = com.example.myapp.data.Txn(2, "b", "food", "cash", amount = 200, type = TxType.EXPENSE, day = 20261201)
+        val c = com.example.myapp.data.Txn(3, "c", "food", "cash", amount = 50, type = TxType.EXPENSE, day = 20261202)
+        val t = com.example.myapp.data.Txn(4, "t", "transfer", "cash", "vcb", 999, TxType.TRANSFER, 20261202)
+        assertEquals(
+            mapOf(20261201 to 300L, 20261202 to -50L),
+            com.example.myapp.ui.viewmodel.ReportViewModel.overviewDayNets(listOf(a, b, c, t)),
+        )
+    }
+
+    @Test fun reportViewModelCalendarBuildsValidMonthGrid() {
+        val range = com.example.myapp.domain.ReportDateUtils.getRange(
+            com.example.myapp.domain.ReportPeriod.MONTH,
+            20261207,
+            0,
+        )
+        val cells = com.example.myapp.ui.viewmodel.ReportViewModel.buildMonthCalendarCells(range)
+        assertEquals(0, cells.size % 7)
+        assertTrue(20261201 in cells)
+        assertTrue(20261231 in cells)
+        assertEquals(31, cells.count { it != null })
+    }
+
 }

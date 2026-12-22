@@ -166,6 +166,7 @@ import com.example.myapp.ui.TopBar
 import com.example.myapp.ui.TxnRow
 import com.example.myapp.ui.theme.AppTheme
 import com.example.myapp.ui.theme.AppType
+import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.FinanceDate
 import com.example.myapp.ui.rememberToday
 import androidx.compose.runtime.remember
@@ -544,6 +545,10 @@ fun ReportScreen(onShowAll: () -> Unit) {
     }
     val palette = listOf(c.primary, c.tertiary, c.warningBar, c.secondary, c.expense, c.outlineStrong)
     val s = remember(reportData, range, vm.period, today) { vm.series(reportData, range, today) }
+    val overviewRange = remember(today, vm.overviewMonthOffset) { vm.overviewMonthRange(today) }
+    val overviewTitle = vm.overviewMonthTitle(overviewRange)
+    // Tháng tự đổi (qua nửa đêm cuối tháng) thì bỏ ngày đã chọn của tháng cũ.
+    androidx.compose.runtime.LaunchedEffect(overviewRange) { vm.syncOverviewDay(overviewRange) }
 
     val exportScope = rememberCoroutineScope()
     var preparing by remember { mutableStateOf(false) }
@@ -576,6 +581,21 @@ fun ReportScreen(onShowAll: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Segmented(
+                options = listOf("Biểu đồ", "Tổng quan"),
+                selected = vm.reportTab,
+                onSelect = { vm.reportTab = it },
+            )
+            if (vm.reportTab == 1) {
+                OverviewReportTab(
+                    vm = vm,
+                    data = data,
+                    today = today,
+                    monthRange = overviewRange,
+                    monthTitle = overviewTitle,
+                    onShowAll = onShowAll,
+                )
+            } else {
             Segmented(
                 options = vm.periods.map { it.label },
                 selected = vm.period.ordinal,
@@ -735,12 +755,20 @@ fun ReportScreen(onShowAll: () -> Unit) {
                     }
                 }
             }
+            }
         }
     }
     if (showExportDialog) {
         val exporting = vm.exporting || preparing
         val filterType = listOf(null, TxType.EXPENSE, TxType.INCOME)[exportFilterIndex]
-        val exportTitle = if (exportAllTime) "Báo cáo Thu - Chi (Tất cả)" else "Báo cáo Thu - Chi ($reportTitle)"
+        val activeSelectedDay = if (vm.reportTab == 1) vm.overviewDay(overviewRange) else null
+        val activeRange = if (vm.reportTab == 1) vm.overviewExportRange(overviewRange) else range
+        val activeTitle = when {
+            vm.reportTab == 1 && activeSelectedDay != null -> "Ngày ${FinanceDate.format(activeSelectedDay)}"
+            vm.reportTab == 1 -> overviewTitle
+            else -> reportTitle
+        }
+        val exportTitle = if (exportAllTime) "Báo cáo Thu - Chi (Tất cả)" else "Báo cáo Thu - Chi ($activeTitle)"
         fun prepare(onReady: (com.example.myapp.domain.ExportReport, ExportFormat) -> Unit) {
             if (preparing || vm.exporting) return
             val snapshot = data
@@ -750,7 +778,7 @@ fun ReportScreen(onShowAll: () -> Unit) {
             exportScope.launch {
                 try {
                     val report = withContext(Dispatchers.Default) {
-                        vm.buildExportReport(snapshot, filterType, range, all, exportTitle)
+                        vm.buildExportReport(snapshot, filterType, activeRange, all, exportTitle)
                     }
                     onReady(report, format)
                 } catch (e: CancellationException) {
@@ -846,6 +874,183 @@ fun ReportScreen(onShowAll: () -> Unit) {
                 TextButton(enabled = !exporting, onClick = { showExportDialog = false }) { Text("Hủy") }
             },
         )
+    }
+}
+
+@Composable
+private fun OverviewReportTab(
+    vm: ReportViewModel,
+    data: FinanceData,
+    today: Int,
+    monthRange: com.example.myapp.domain.DateRange,
+    monthTitle: String,
+    onShowAll: () -> Unit,
+) {
+    val c = AppTheme.colors
+    val cells = remember(monthRange) { ReportViewModel.buildMonthCalendarCells(monthRange) }
+    val activeDays = remember(data, monthRange) { vm.overviewDaysWithActivity(data, monthRange) }
+    val selectedDay = vm.overviewDay(monthRange)
+    val txns = remember(data, monthRange, selectedDay) { vm.overviewTransactions(data, monthRange) }
+
+    // Màn này nằm trong khung cuộn dọc nên không dùng LazyColumn được. Tháng có hàng trăm giao dịch thì chỉ
+    // vẽ từng trang; tổng thu/chi bên dưới vẫn tính trên toàn bộ giao dịch.
+    var shownCount by remember(monthRange, selectedDay) { androidx.compose.runtime.mutableIntStateOf(ReportViewModel.OVERVIEW_PAGE) }
+    val shown = remember(txns, shownCount) { txns.take(shownCount) }
+    val hasMore = txns.size > shown.size
+    // Tổng từng ngày tính trên toàn bộ txns; shown chỉ giới hạn số dòng được vẽ.
+    val dayNets = remember(txns) { ReportViewModel.overviewDayNets(txns) }
+
+    val dayIncome = remember(txns) { txns.filter { it.type == TxType.INCOME }.sumOf { it.amount } }
+    val dayExpense = remember(txns) { txns.filter { it.type == TxType.EXPENSE }.sumOf { it.amount } }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        AppIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Tháng trước", { vm.previousOverviewMonth() }, tint = c.text, filled = true)
+        Text(
+            text = monthTitle,
+            style = AppType.titleCard,
+            color = c.text,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).clickable { vm.resetOverviewMonth() },
+        )
+        AppIconButton(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            "Tháng sau",
+            { vm.nextOverviewMonth() },
+            tint = if (vm.canGoNextOverviewMonth) c.text else c.outlineStrong,
+            filled = true,
+        )
+    }
+
+    AppCard(radius = 24.dp, padding = 16.dp) {
+        Row(Modifier.fillMaxWidth()) {
+            ReportViewModel.calendarWeekdays.forEach { label ->
+                Text(
+                    text = label,
+                    style = AppType.caption,
+                    color = c.textMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            cells.chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    week.forEach { day ->
+                        if (day == null) {
+                            Spacer(Modifier.weight(1f).height(42.dp))
+                        } else {
+                            val isSelected = selectedDay == day
+                            val isToday = day == today
+                            val hasActivity = day in activeDays
+                            val isFuture = day > today
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        when {
+                                            isSelected -> c.primary
+                                            isToday -> c.primaryTint
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .clickable(enabled = !isFuture) { vm.selectOverviewDay(day) },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = FinanceDate.day(day).toString(),
+                                    style = if (isSelected || isToday) AppType.bodyBold else AppType.body,
+                                    color = when {
+                                        isSelected -> Color.White
+                                        isFuture -> c.outlineStrong
+                                        isToday -> c.onTint
+                                        else -> c.text
+                                    },
+                                )
+                                if (hasActivity) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Box(
+                                        Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isSelected) Color.White else c.primary),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SumCard(Icons.Rounded.SouthWest, c.pastels[4], dayIncome.vnd(), "Thu nhập", Modifier.weight(1f))
+        SumCard(Icons.Rounded.NorthEast, c.pastels[7], dayExpense.vnd(), "Chi tiêu", Modifier.weight(1f))
+    }
+
+    if (selectedDay != null) {
+        SectionHeader(
+            title = "Ngày ${FinanceDate.format(selectedDay)}",
+            action = "Xem cả tháng",
+            onAction = { vm.selectOverviewDay(selectedDay) },
+        )
+        if (txns.isEmpty()) {
+            AppCard {
+                Text(
+                    "Không có khoản thu hoặc chi nào trong ngày ${FinanceDate.format(selectedDay)}.",
+                    style = AppType.body,
+                    color = c.textMuted,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            AppCard(radius = 20.dp, padding = 0.dp) {
+                shown.forEach { t -> TxnRow(t, data.wallets, data.effectiveCategories) }
+            }
+            if (hasMore) LoadMoreButton(txns.size - shown.size) { shownCount += ReportViewModel.OVERVIEW_PAGE }
+        }
+    } else {
+        SectionHeader("Chi tiêu & thu nhập trong tháng", "Xem tất cả") { onShowAll() }
+        if (txns.isEmpty()) {
+            AppCard {
+                Text(
+                    "Chưa có giao dịch thu hoặc chi nào trong $monthTitle.",
+                    style = AppType.body,
+                    color = c.textMuted,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            shown.groupBy { it.day }.forEach { (day, items) ->
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp)) {
+                    Text(FinanceDate.label(day), style = AppType.bodyBold, color = c.primary, modifier = Modifier.weight(1f))
+                    val net = dayNets[day] ?: 0L
+                    Text(
+                        if (net >= 0) net.vndSigned(true) else (-net).vndSigned(false),
+                        style = AppType.labelMedium,
+                        color = c.textMuted,
+                    )
+                }
+                AppCard(radius = 20.dp, padding = 0.dp) {
+                    items.forEach { t -> TxnRow(t, data.wallets, data.effectiveCategories) }
+                }
+            }
+            if (hasMore) LoadMoreButton(txns.size - shown.size) { shownCount += ReportViewModel.OVERVIEW_PAGE }
+        }
+    }
+}
+
+@Composable
+private fun LoadMoreButton(remaining: Int, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(onClick) { Text("Xem thêm ${minOf(ReportViewModel.OVERVIEW_PAGE, remaining)} giao dịch cũ hơn ($remaining còn lại)") }
     }
 }
 
