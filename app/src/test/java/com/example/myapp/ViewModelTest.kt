@@ -1584,6 +1584,40 @@ class ViewModelTest {
         assertEquals(monthTxns.size, vm.overviewTransactions(repo.data.value, range).size)
     }
 
+    @Test fun overviewDropsSelectedDayWhenMonthChangesByItself() {
+        val repo = FakeFinance()
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val november = vm.overviewMonthRange(20261130)
+        vm.selectOverviewDay(20261130) // chọn 30/11 khi đang ở tháng 11
+        assertEquals(20261130, vm.overviewDay(november))
+
+        // Qua nửa đêm: today = 1/12, offset vẫn 0 nên tháng hiển thị là tháng 12.
+        val december = vm.overviewMonthRange(20261201)
+        assertNull(vm.overviewDay(december))
+        // Danh sách là cả tháng 12, không phải ngày 30/11 của tháng cũ.
+        val shown = vm.overviewTransactions(repo.data.value, december)
+        assertTrue(shown.isNotEmpty())
+        assertTrue(shown.all { december.containsDate(it.day) })
+        assertEquals(december, vm.overviewExportRange(december))
+
+        vm.syncOverviewDay(december)
+        assertNull(vm.selectedOverviewDay)
+    }
+
+    @Test fun overviewExportUsesSelectedDayOnlyWhileItBelongsToTheMonth() {
+        val repo = FakeFinance()
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val december = vm.overviewMonthRange(20261207)
+        assertEquals(december, vm.overviewExportRange(december))
+        vm.selectOverviewDay(20261205)
+        val day = vm.overviewExportRange(december)
+        assertEquals(20261205, day.startDate)
+        assertEquals(20261205, day.endDate)
+        // Ngày còn hợp lệ thì syncOverviewDay không đụng vào.
+        vm.syncOverviewDay(december)
+        assertEquals(20261205, vm.selectedOverviewDay)
+    }
+
     @Test fun reportViewModelCalendarBuildsValidMonthGrid() {
         val range = com.example.myapp.domain.ReportDateUtils.getRange(
             com.example.myapp.domain.ReportPeriod.MONTH,

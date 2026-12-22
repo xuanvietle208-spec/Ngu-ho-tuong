@@ -548,6 +548,8 @@ fun ReportScreen(onShowAll: () -> Unit) {
     val s = remember(reportData, range, vm.period, today) { vm.series(reportData, range, today) }
     val overviewRange = remember(today, vm.overviewMonthOffset) { vm.overviewMonthRange(today) }
     val overviewTitle = vm.overviewMonthTitle(overviewRange)
+    // Tháng tự đổi (qua nửa đêm cuối tháng) thì bỏ ngày đã chọn của tháng cũ.
+    androidx.compose.runtime.LaunchedEffect(overviewRange) { vm.syncOverviewDay(overviewRange) }
 
     val exportScope = rememberCoroutineScope()
     var preparing by remember { mutableStateOf(false) }
@@ -760,12 +762,8 @@ fun ReportScreen(onShowAll: () -> Unit) {
     if (showExportDialog) {
         val exporting = vm.exporting || preparing
         val filterType = listOf(null, TxType.EXPENSE, TxType.INCOME)[exportFilterIndex]
-        val activeSelectedDay = if (vm.reportTab == 1) vm.selectedOverviewDay else null
-        val activeRange = when {
-            vm.reportTab == 1 && activeSelectedDay != null -> com.example.myapp.domain.DateRange(activeSelectedDay, activeSelectedDay)
-            vm.reportTab == 1 -> overviewRange
-            else -> range
-        }
+        val activeSelectedDay = if (vm.reportTab == 1) vm.overviewDay(overviewRange) else null
+        val activeRange = if (vm.reportTab == 1) vm.overviewExportRange(overviewRange) else range
         val activeTitle = when {
             vm.reportTab == 1 && activeSelectedDay != null -> "Ngày ${FinanceDate.format(activeSelectedDay)}"
             vm.reportTab == 1 -> overviewTitle
@@ -892,8 +890,8 @@ private fun OverviewReportTab(
     val c = AppTheme.colors
     val cells = remember(monthRange) { ReportViewModel.buildMonthCalendarCells(monthRange) }
     val activeDays = remember(data, monthRange) { vm.overviewDaysWithActivity(data, monthRange) }
-    val txns = remember(data, monthRange, vm.selectedOverviewDay) { vm.overviewTransactions(data, monthRange) }
-    val selectedDay = vm.selectedOverviewDay
+    val selectedDay = vm.overviewDay(monthRange)
+    val txns = remember(data, monthRange, selectedDay) { vm.overviewTransactions(data, monthRange) }
 
     val dayIncome = remember(txns) { txns.filter { it.type == TxType.INCOME }.sumOf { it.amount } }
     val dayExpense = remember(txns) { txns.filter { it.type == TxType.EXPENSE }.sumOf { it.amount } }

@@ -134,8 +134,23 @@ class ReportViewModel(
     fun overviewMonthTitle(range: DateRange): String =
         ReportDateUtils.getTitle(ReportPeriod.MONTH, range)
 
+    /**
+     * Ngày đang chọn, chỉ khi còn thuộc tháng đang hiển thị [range]. Tháng đổi mà không qua nút chuyển
+     * tháng (qua nửa đêm cuối tháng, đổi múi giờ) thì ngày cũ của tháng trước không còn hiệu lực.
+     */
+    fun overviewDay(range: DateRange): Int? = selectedOverviewDay?.takeIf { range.containsDate(it) }
+
+    /** Dọn trạng thái khi ngày đã chọn không còn thuộc tháng đang hiển thị. */
+    fun syncOverviewDay(range: DateRange) {
+        if (selectedOverviewDay != null && overviewDay(range) == null) selectedOverviewDay = null
+    }
+
+    /** Khoảng thời gian để xuất báo cáo ở tab Tổng quan: ngày đang chọn hợp lệ, nếu không thì cả tháng. */
+    fun overviewExportRange(range: DateRange): DateRange =
+        overviewDay(range)?.let { DateRange(it, it) } ?: range
+
     fun overviewTransactions(source: FinanceData, range: DateRange): List<Txn> {
-        val selected = selectedOverviewDay
+        val selected = overviewDay(range)
         return source.recentFirst
             .filter { it.type == TxType.INCOME || it.type == TxType.EXPENSE }
             .filter { if (selected != null) it.day == selected else range.containsDate(it.day) }
