@@ -1,10 +1,12 @@
 package com.example.myapp.data
 
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.*
-import com.google.firebase.firestore.Query.Direction.DESCENDING
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.tasks.await
@@ -84,7 +86,8 @@ data class ExpenseBook(
 }
 
 class OnlineExpenseRepository(
-    private val db: FirebaseFirestore
+    private val db: FirebaseFirestore,
+    private val marks: LedgerMarks = MemoryLedgerMarks(),
 ) {
     private fun groupRef(id: String) = db.collection("sharedGroups").document(id)
 
@@ -161,6 +164,126 @@ class OnlineExpenseRepository(
         update(groupRef(id), "ledgerRev", FieldValue.increment(1))
     }
 
+    private fun DocumentSnapshot.micros(field: String): Long? =
+        getTimestamp(field)?.let { LedgerSync.micros(it.seconds, it.nanoseconds) }
+
+    private fun <T> DocumentSnapshot.ledger(changeField: String, read: (DocumentSnapshot) -> T): LedgerDoc<T> {
+        val created = requireNotNull(micros("createdAt"))
+        return LedgerDoc(id, read(this), created, maxOf(created, micros(changeField) ?: created))
+    }
+
+    private fun timestampOf(micros: Long) =
+        Timestamp(Math.floorDiv(micros, 1_000_000L), (Math.floorMod(micros, 1_000_000L) * 1_000).toInt())
+
+    private suspend fun ledgerRev(group: DocumentReference): Long =
+        group.get(Source.SERVER).await().getLong("ledgerRev") ?: 0L
+
+    /**
+     * Kiểm tra bộ nhớ đệm + phần thay đổi từ mốc [since] có đủ cả tập không. Trả bộ đã gộp và mốc mới,
+     * hoặc null nếu bộ nhớ đệm thiếu (khi đó đọc lại toàn bộ). Sổ đổi giữa chừng thì thử lại.
+     */
+    private suspend fun <T> verify(
+        group: DocumentReference,
+        col: CollectionReference,
+        changeField: String,
+        since: Long,
+        read: (DocumentSnapshot) -> T,
+    ): Pair<List<LedgerDoc<T>>, Long>? {
+        val cached = col.get(Source.CACHE).await().documents
+        if (cached.isEmpty() || cached.any { it.metadata.hasPendingWrites() }) return null
+        val base = try {
+            cached.map { it.ledger(changeField, read) }
+        } catch (_: RuntimeException) {
+            return null
+        }
+        val from = timestampOf(since)
+        repeat(3) {
+            val before = ledgerRev(group)
+            val (created, changed, count) = coroutineScope {
+                val created = async { col.whereGreaterThanOrEqualTo("createdAt", from).get(Source.SERVER).await().documents }
+                val changed = async { col.whereGreaterThanOrEqualTo(changeField, from).get(Source.SERVER).await().documents }
+                val count = async { col.count().get(AggregateSource.SERVER).await().count }
+                Triple(created.await(), changed.await(), count.await())
+            }
+            val after = ledgerRev(group)
+            val merged = LedgerSync.merge(
+                base,
+                created.map { it.ledger(changeField, read) },
+                changed.map { it.ledger(changeField, read) },
+            )
+            if (LedgerSync.isComplete(before, after, count, merged.size)) {
+                return merged to (LedgerSync.watermark(merged) ?: since)
+            }
+            if (before == after) return null
+        }
+        return null
+    }
+
+    /**
+     * Một tập của sổ nhóm ("expenses" hoặc "payments"), mới tạo trước. Phát null khi chưa có dữ liệu xác nhận
+     * từ máy chủ. Có mốc thì chỉ đọc phần thay đổi, không thì đọc cả tập rồi lưu mốc (xem [LedgerSync]).
+     */
+    private fun <T> ledger(
+        id: String,
+        uid: String,
+        name: String,
+        changeField: String,
+        read: (DocumentSnapshot) -> T,
+    ): Flow<List<T>?> {
+        val group = groupRef(id)
+        val col = group.collection(name)
+        val key = "$uid/$id/$name"
+        fun List<DocumentSnapshot>.docs() = map { it.ledger(changeField, read) }
+
+        // Mỗi ảnh chụp từ máy chủ nhất quán tại một thời điểm, nên mốc lấy từ đó là an toàn.
+        val full: Flow<List<T>?> = col.confirmed().map { snap ->
+            snap?.docs()?.let { all ->
+                LedgerSync.watermark(all)?.let { marks.put(key, it) }
+                LedgerSync.merge(all).map { it.value }
+            }
+        }
+
+        fun live(base: List<LedgerDoc<T>>, since: Long): Flow<List<T>?> {
+            val from = timestampOf(since)
+            val created = col.whereGreaterThanOrEqualTo("createdAt", from).confirmed()
+            val changed = col.whereGreaterThanOrEqualTo(changeField, from).confirmed()
+            return combine(created, changed) { a, b ->
+                if (a == null || b == null) null
+                else LedgerSync.merge(base, a.docs(), b.docs()).map { it.value }
+            }
+        }
+
+        return flow {
+            val since = marks.get(key) ?: return@flow emitAll(full)
+            emit(null)
+            var wait = 2_000L
+            while (true) {
+                val result = try {
+                    verify(group, col, changeField, since, read)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: FirebaseFirestoreException) {
+                    // Mất mạng: chờ rồi thử lại, không đọc lại toàn bộ chỉ vì mạng chập chờn.
+                    if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                        e.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+                    ) {
+                        delay(wait)
+                        wait = minOf(wait * 2, 30_000L)
+                        continue
+                    }
+                    null
+                }
+                if (result == null) {
+                    marks.remove(key)
+                    return@flow emitAll(full)
+                }
+                val (base, mark) = result
+                marks.put(key, mark)
+                return@flow emitAll(live(base, mark))
+            }
+        }
+    }
+
     fun observe(
         id: String,
         uid: String
@@ -170,10 +293,8 @@ class OnlineExpenseRepository(
         val names = ref.collection("names").confirmed().map { docs ->
             docs?.associate { it.id to requireNotNull(it.getString("name")) }
         }.distinctUntilChanged()
-        val expenses = ref.collection("expenses").orderBy("createdAt", DESCENDING)
-            .confirmed().map { it?.map(::readExpense) }.distinctUntilChanged()
-        val payments = ref.collection("payments").orderBy("createdAt", DESCENDING)
-            .confirmed().map { it?.map(::readPayment) }.distinctUntilChanged()
+        val expenses = ledger(id, uid, "expenses", "voidedAt", ::readExpense).distinctUntilChanged()
+        val payments = ledger(id, uid, "payments", "resolvedAt", ::readPayment).distinctUntilChanged()
         return combine(names, expenses, payments) { profiles, rows, receipts ->
             if (profiles == null || rows == null || receipts == null) {
                 ExpenseBook(error = "Đang chờ máy chủ xác nhận dữ liệu.")

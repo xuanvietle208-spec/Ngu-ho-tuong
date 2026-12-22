@@ -57,7 +57,8 @@ class AppContainer(context: Context) {
 
     val onlineExpenses by lazy {
         OnlineExpenseRepository(
-            firestore
+            firestore,
+            com.example.myapp.data.PrefsLedgerMarks(context)
         )
     }
 }
