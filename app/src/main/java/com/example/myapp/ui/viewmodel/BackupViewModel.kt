@@ -143,10 +143,20 @@ class BackupViewModel(
                         // Nhóm chia tiền nằm trên Firestore riêng nên giữ nguyên.
                         // Chỉ báo thành công sau khi Room đã lưu xong.
                         // Ghi bù trong cùng lần khôi phục để lỗi Room hoàn tác cả lịch và số dư.
-                        val posting = withContext(worker) { restored.postDueWithNotice(FinanceDate.today()) }
+                        // Bộ đếm id của máy phải được áp dụng TRƯỚC khi ghi bù: các kỳ ghi bù cũng được cấp id,
+                        // nên nếu dùng bộ đếm của bản sao lưu thì chúng có thể nhận lại id đã dùng trên máy này.
+                        val today = FinanceDate.today()
+                        val localLastId = finance.data.value.lastId
+                        val prepared = withContext(worker) { restored.withCounterAtLeast(localLastId).postDueWithNotice(today) }
+                        var posting = prepared
+                        finance.updateAndAwait { current ->
+                            // Máy vừa cấp thêm id trong lúc đang tính (thêm giao dịch/ví): tính lại trên bộ đếm mới nhất.
+                            posting = if (current.lastId > localLastId) {
+                                restored.withCounterAtLeast(current.lastId).postDueWithNotice(today)
+                            } else prepared
+                            posting.data.copy(groups = current.groups)
+                        }
                         val ready = posting.data
-                        // Giữ bộ đếm id của máy nếu lớn hơn, để id đã dùng trên máy này không bị cấp lại.
-                        finance.updateAndAwait { ready.copy(groups = it.groups, lastId = maxOf(it.lastId, ready.lastId)).withIdFloor() }
                         val extra = ready.txns.size - restored.txns.size
                         message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví vào máy." +
                             (if (extra > 0) " Đã ghi bù $extra giao dịch lặp." else "") +

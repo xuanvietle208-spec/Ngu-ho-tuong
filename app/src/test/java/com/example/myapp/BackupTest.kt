@@ -500,6 +500,48 @@ class BackupViewModelTest {
         assertEquals(bigId + 1, added.id)
     }
 
+    @Test fun recurringPeriodsPostedDuringRestoreNeverReuseIdsOfThisDevice() {
+        // Máy đã cấp id tới 200; bản sao lưu chỉ có id lớn nhất 101 và có giao dịch lặp đến hạn.
+        val today = com.example.myapp.domain.FinanceDate.today()
+        val remote = sample.copy(
+            txns = sample.txns.map { if (it.id == 101L) it.copy(nextRepeatDay = today) else it },
+        )
+        assertEquals(103L, remote.highestId)
+        val finance = BackupFakeFinance()
+        finance.update { it.copy(lastId = 200) }
+        val backup = BackupFakeRepo().apply {
+            info = BackupInfo("b0", 5, BackupCodec.encode(remote).counts)
+            saved["b0"] = remote
+        }
+        val vm = model(finance, backup)
+        vm.askRestore()
+        vm.confirmRestore()
+
+        assertNull(vm.error)
+        val data = finance.data.value
+        val posted = data.txns.filter { t -> remote.txns.none { it.id == t.id } }
+        assertEquals(1, posted.size)
+        assertEquals(201L, posted.single().id) // lớn hơn bộ đếm 200 của máy, không phải 104
+        assertEquals(201L, data.lastId)
+        assertEquals(data.txns.size, data.txns.map { it.id }.toSet().size)
+    }
+
+    @Test fun restoreKeepsTheLargerOfDeviceAndBackupCounters() {
+        val finance = BackupFakeFinance()
+        val backup = BackupFakeRepo()
+        val vm = model(finance, backup)
+        vm.backupConfirmed() // b1 = sample, id lớn nhất 103
+        finance.update { it.copy(lastId = 5_000) }
+        vm.askRestore()
+        vm.confirmRestore()
+        assertEquals(5_000L, finance.data.value.lastId) // không bị hạ xuống 103
+
+        finance.update { it.copy(lastId = 7) }
+        vm.askRestore()
+        vm.confirmRestore()
+        assertEquals(103L, finance.data.value.lastId) // máy thấp hơn thì lấy id lớn nhất của dữ liệu khôi phục
+    }
+
     @Test fun restoreUsesTheConfirmedIdWhenItStillExists() {
         val finance = BackupFakeFinance()
         val backup = BackupFakeRepo()

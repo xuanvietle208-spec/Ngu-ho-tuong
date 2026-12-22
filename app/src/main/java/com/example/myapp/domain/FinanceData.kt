@@ -240,6 +240,12 @@ data class FinanceData(
      */
     fun withIdFloor(): FinanceData = if (lastId >= highestId) this else copy(lastId = highestId)
 
+    /**
+     * Bộ đếm ít nhất bằng [other] (thường là bộ đếm của máy khi nhận dữ liệu từ bản sao lưu) và bằng id lớn
+     * nhất đang có. Gọi trước mọi thao tác cấp id trên dữ liệu đó (như ghi bù giao dịch lặp).
+     */
+    fun withCounterAtLeast(other: Long): FinanceData = copy(lastId = maxOf(lastId, other)).withIdFloor()
+
     private fun List<Wallet>.adjust(walletId: String, delta: Long) =
         map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it }
 
