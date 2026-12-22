@@ -325,6 +325,23 @@ class ReportViewModel(
         /** Số giao dịch hiển thị mỗi lần ở tab Tổng quan; bấm "Xem thêm" để mở tiếp. */
         const val OVERVIEW_PAGE = 30
 
+        /**
+         * Tổng thu - chi của từng ngày, tính trên TOÀN BỘ [txns] (không phải phần đang hiển thị): một ngày có
+         * giao dịch nằm ở nhiều trang thì tổng vẫn đúng ngay từ trang đầu.
+         */
+        fun overviewDayNets(txns: List<Txn>): Map<Int, Long> {
+            val nets = HashMap<Int, Long>()
+            for (t in txns) {
+                val signed = when (t.type) {
+                    TxType.INCOME -> t.amount
+                    TxType.EXPENSE -> -t.amount
+                    TxType.TRANSFER -> 0L
+                }
+                nets[t.day] = (nets[t.day] ?: 0L) + signed
+            }
+            return nets
+        }
+
         fun buildMonthCalendarCells(range: DateRange): List<Int?> {
             val year = FinanceDate.year(range.startDate)
             val month = FinanceDate.month(range.startDate)

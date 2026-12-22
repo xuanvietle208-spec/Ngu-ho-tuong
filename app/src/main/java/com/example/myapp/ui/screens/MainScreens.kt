@@ -898,6 +898,8 @@ private fun OverviewReportTab(
     var shownCount by remember(monthRange, selectedDay) { androidx.compose.runtime.mutableIntStateOf(ReportViewModel.OVERVIEW_PAGE) }
     val shown = remember(txns, shownCount) { txns.take(shownCount) }
     val hasMore = txns.size > shown.size
+    // Tổng từng ngày tính trên toàn bộ txns; shown chỉ giới hạn số dòng được vẽ.
+    val dayNets = remember(txns) { ReportViewModel.overviewDayNets(txns) }
 
     val dayIncome = remember(txns) { txns.filter { it.type == TxType.INCOME }.sumOf { it.amount } }
     val dayExpense = remember(txns) { txns.filter { it.type == TxType.EXPENSE }.sumOf { it.amount } }
@@ -1030,7 +1032,7 @@ private fun OverviewReportTab(
             shown.groupBy { it.day }.forEach { (day, items) ->
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp)) {
                     Text(FinanceDate.label(day), style = AppType.bodyBold, color = c.primary, modifier = Modifier.weight(1f))
-                    val net = items.sumOf { if (it.type == TxType.INCOME) it.amount else -it.amount }
+                    val net = dayNets[day] ?: 0L
                     Text(
                         if (net >= 0) net.vndSigned(true) else (-net).vndSigned(false),
                         style = AppType.labelMedium,
