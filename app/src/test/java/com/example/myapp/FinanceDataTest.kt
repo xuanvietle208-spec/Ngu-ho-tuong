@@ -82,7 +82,8 @@ class FinanceDataTest {
         assertEquals(listOf(0L, 0L, 0L), d.group("dalat")!!.balances().values.toList())
     }
 
-    @Test fun databaseMappingRoundTrips() = assertEquals(data, data.toDb().toModel())
+    // Nạp dữ liệu chưa có bộ đếm thì bộ đếm được đặt theo id lớn nhất đang có.
+    @Test fun databaseMappingRoundTrips() = assertEquals(data.withIdFloor(), data.toDb().toModel())
 
     @Test fun updateTxnDayChangesDateWithoutChangingBalance() {
         val target = data.txns.first()
@@ -215,6 +216,30 @@ class FinanceDataTest {
         val reloaded = added.deleteTxn(added.txns.first()).toDb().toModel()
         assertEquals(id, reloaded.lastId)
         assertEquals(id + 1, reloaded.addTxn("Bún", 1, TxType.EXPENSE, "food", "cash").txns.first().id)
+    }
+
+    @Test fun upgradedDataDeletingTheLargestIdFirstDoesNotReuseIt() {
+        // Dữ liệu cũ có giao dịch 101, 102 và ví w7; bảng meta mới nên lastId = 0.
+        val old = FinanceData(
+            wallets = listOf(Wallet("w7", "Ví", 0, "cash")),
+            txns = listOf(
+                com.example.myapp.data.Txn(102, "b", "food", "w7", amount = 1, type = TxType.INCOME, day = 20261201),
+                com.example.myapp.data.Txn(101, "a", "food", "w7", amount = 1, type = TxType.INCOME, day = 20261201),
+            ),
+        )
+        val loaded = old.toDb().toModel() // nạp dữ liệu cũ lần đầu
+        assertEquals(102L, loaded.lastId)
+        val afterDelete = loaded.deleteTxn(loaded.txns.first { it.id == 102L })
+        assertEquals(103L, afterDelete.addTxn("mới", 1, TxType.INCOME, "salary", "w7", day = 20261201).txns.first().id)
+        // Id ví lớn hơn mọi giao dịch cũng được tính.
+        val walletHeavy = old.copy(wallets = listOf(Wallet("w500", "Ví", 0, "cash"))).toDb().toModel()
+        assertEquals(500L, walletHeavy.lastId)
+    }
+
+    @Test fun idFloorNeverLowersAnExistingCounter() {
+        val d = data.copy(lastId = 9_999_999L)
+        assertEquals(9_999_999L, d.withIdFloor().lastId)
+        assertEquals(data.highestId, data.withIdFloor().lastId)
     }
 
     @Test fun dataWithoutCounterStartsAfterLargestId() {

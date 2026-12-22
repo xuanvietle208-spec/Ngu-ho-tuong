@@ -454,7 +454,8 @@ class BackupViewModelTest {
         vm.askRestore()
         vm.confirmRestore()
 
-        assertEquals(sample.copy(groups = listOf(group)), finance.data.value)
+        // Bộ đếm id được nâng lên bằng id lớn nhất của dữ liệu khôi phục (103).
+        assertEquals(sample.copy(groups = listOf(group), lastId = 103), finance.data.value)
         assertNotNull(vm.message)
         assertNull(vm.error)
     }
@@ -478,6 +479,25 @@ class BackupViewModelTest {
         assertEquals("Bản sao lưu này không còn nữa.", vm.error)
         assertEquals(sample, finance.data.value)
         assertEquals("b2", vm.info?.id)
+    }
+
+    @Test fun restoredDataRaisesTheIdCounterSoLargestDeletedIdIsNotReused() {
+        // Bản sao lưu từ máy khác có giao dịch id rất lớn, bộ đếm của máy này còn thấp.
+        val bigId = 1_900_000_000_000L
+        val remote = sample.copy(txns = sample.txns + Txn(bigId, "x", "salary", "cash", amount = 1,
+            type = TxType.INCOME, day = 20261216))
+        val finance = BackupFakeFinance()
+        val backup = BackupFakeRepo().apply {
+            info = BackupInfo("b0", 5, BackupCodec.encode(remote).counts)
+            saved["b0"] = remote
+        }
+        val vm = model(finance, backup)
+        vm.askRestore()
+        vm.confirmRestore()
+        assertEquals(bigId, finance.data.value.lastId)
+        val afterDelete = finance.data.value.let { it.deleteTxn(it.txns.first { t -> t.id == bigId }) }
+        val added = afterDelete.addTxn("mới", 1, TxType.INCOME, "salary", "cash", day = 20261216).txns.first()
+        assertEquals(bigId + 1, added.id)
     }
 
     @Test fun restoreUsesTheConfirmedIdWhenItStillExists() {

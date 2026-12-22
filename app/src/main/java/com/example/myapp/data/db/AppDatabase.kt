@@ -72,7 +72,7 @@ internal const val LAST_ID = "lastId"
 data class UserEntity(@PrimaryKey val email: String, val name: String, val salt: String, val hash: String)
 
 /** Toàn bộ dữ liệu cần lưu, dùng để đọc/ghi một lần trong một giao dịch. */
-class DbData(
+data class DbData(
     val wallets: List<WalletEntity>, val txns: List<TxnEntity>, val budgets: List<BudgetEntity>,
     val goals: List<GoalEntity>, val groups: List<GroupEntity>, val members: List<MemberEntity>,
     val expenses: List<GroupExpenseEntity>, val paid: List<PaidEntity>,
@@ -206,10 +206,20 @@ internal class AddCategories(from: Int) : Migration(from, from + 1) {
     }
 }
 
-// Bộ đếm id lưu riêng để id đã xóa không bị cấp lại. Bảng trống thì lấy theo id lớn nhất hiện có.
+// Bộ đếm id lưu riêng để id đã xóa không bị cấp lại. Khởi tạo ngay theo id lớn nhất của giao dịch và ví
+// (id ví có dạng "w<số>"), để xóa giao dịch lớn nhất trước khi thêm gì mới cũng không làm id bị cấp lại.
 internal class AddMeta(from: Int) : Migration(from, from + 1) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `meta` (`name` TEXT NOT NULL, `num` INTEGER NOT NULL, PRIMARY KEY(`name`))")
+        db.execSQL(INIT_LAST_ID)
+    }
+
+    companion object {
+        internal const val INIT_LAST_ID =
+            "INSERT OR REPLACE INTO meta (name, num) SELECT 'lastId', MAX(" +
+                "COALESCE((SELECT MAX(id) FROM txns), 0), " +
+                "COALESCE((SELECT MAX(CASE WHEN id LIKE 'w%' THEN CAST(SUBSTR(id, 2) AS INTEGER) " +
+                "ELSE CAST(id AS INTEGER) END) FROM wallets), 0))"
     }
 }
 

@@ -223,11 +223,22 @@ data class FinanceData(
      * được lưu cùng dữ liệu; không phụ thuộc đồng hồ máy. Dữ liệu cũ chưa có bộ đếm thì bắt đầu từ
      * id lớn nhất đang có. Nơi cấp id phải ghi lại [lastId] = id vừa cấp.
      */
-    private fun nextId(): Long {
-        val maxTxn = txns.maxOfOrNull { it.id } ?: 0L
-        val maxWallet = wallets.mapNotNull { it.id.removePrefix("w").toLongOrNull() }.maxOrNull() ?: 0L
-        return maxOf(99L, lastId, maxTxn, maxWallet) + 1
-    }
+    private fun nextId(): Long = maxOf(99L, lastId, highestId) + 1
+
+    /** Id lớn nhất đang dùng bởi giao dịch hoặc ví (id ví có dạng "w<số>"). */
+    val highestId: Long
+        get() {
+            val maxTxn = txns.maxOfOrNull { it.id } ?: 0L
+            val maxWallet = wallets.mapNotNull { it.id.removePrefix("w").toLongOrNull() }.maxOrNull() ?: 0L
+            return maxOf(maxTxn, maxWallet)
+        }
+
+    /**
+     * Đưa bộ đếm lên ít nhất bằng id lớn nhất đang có. Dùng khi nạp dữ liệu chưa có bộ đếm (nâng cấp từ
+     * bản cũ) hoặc dữ liệu từ nơi khác (khôi phục bản sao lưu): nếu không, xóa giao dịch có id lớn nhất
+     * rồi thêm mới sẽ nhận lại đúng id đó.
+     */
+    fun withIdFloor(): FinanceData = if (lastId >= highestId) this else copy(lastId = highestId)
 
     private fun List<Wallet>.adjust(walletId: String, delta: Long) =
         map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it }

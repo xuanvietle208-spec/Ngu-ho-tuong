@@ -67,7 +67,7 @@ private abstract class UnsupportedDao : DataDao() {
     override suspend fun deleteTxn(id: Long): Int = unsupported()
     override suspend fun clearCategories() = unsupported()
     override suspend fun lastId(): Long? = unsupported()
-    override suspend fun putMeta(m: com.example.myapp.data.db.MetaEntity) = unsupported()
+    override suspend fun putMeta(m: com.example.myapp.data.db.MetaEntity): Unit = unsupported()
 }
 
 private class MemoryDao : UnsupportedDao() {
@@ -80,6 +80,10 @@ private class MemoryDao : UnsupportedDao() {
     var writes = 0
 
     override suspend fun load(): DbData = stored
+
+    override suspend fun putMeta(m: com.example.myapp.data.db.MetaEntity) {
+        stored = stored.copy(lastId = m.num)
+    }
 
     override suspend fun saveChanges(before: FinanceData, after: FinanceData) = replaceAll(after.toDb())
 
@@ -96,6 +100,29 @@ private class MemoryDao : UnsupportedDao() {
 
 class RoomFinanceRepositoryTest {
     private val session = Session("uid-1", "An", "an@example.com")
+
+    @Test fun openingOldDataWithoutCounterPersistsItFromTheLargestId() = runBlocking {
+        // Dữ liệu cũ: giao dịch 101 và 102, bảng meta mới tạo nên lastId = 0.
+        val old = FinanceData(
+            wallets = listOf(Wallet("cash", "Tiền mặt", 0, "cash")),
+            txns = listOf(
+                Txn(102, "b", "food", "cash", amount = 1, type = TxType.INCOME, day = 20261201),
+                Txn(101, "a", "food", "cash", amount = 1, type = TxType.INCOME, day = 20261201),
+            ),
+        )
+        val dao = MemoryDao().apply { stored = old.toDb() }
+        assertEquals(0L, dao.stored.lastId)
+        val repo = newRepo(dao).also { it.openUser(session) }
+        assertEquals(102L, repo.data.value.lastId)
+        assertEquals(102L, dao.stored.lastId) // đã ghi xuống Room, không chỉ nằm trong RAM
+
+        // Xóa giao dịch lớn nhất trước khi thêm gì mới, rồi đóng và mở lại app.
+        repo.updateAndAwait { it.deleteTxn(it.txns.first { t -> t.id == 102L }) }
+        val reopened = newRepo(dao).also { it.openUser(session) }
+        assertEquals(102L, reopened.data.value.lastId)
+        reopened.updateAndAwait { it.addTxn("mới", 1, TxType.INCOME, "salary", "cash", day = 20261201) }
+        assertEquals(103L, reopened.data.value.txns.first().id)
+    }
 
     private fun newRepo(dao: MemoryDao) = RoomFinanceRepository { dao }
 

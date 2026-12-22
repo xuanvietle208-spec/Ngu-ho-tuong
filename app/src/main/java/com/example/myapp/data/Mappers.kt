@@ -78,4 +78,4 @@ fun DbData.toModel() = FinanceData(
         )
     },
     lastId = lastId,
-)
+).withIdFloor()

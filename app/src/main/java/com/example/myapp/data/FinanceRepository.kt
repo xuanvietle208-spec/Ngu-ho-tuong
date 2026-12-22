@@ -3,6 +3,8 @@ package com.example.myapp.data
 import android.content.Context
 import com.example.myapp.data.db.DataDao
 import com.example.myapp.data.db.DataDatabase
+import com.example.myapp.data.db.LAST_ID
+import com.example.myapp.data.db.MetaEntity
 import com.example.myapp.domain.FinanceData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -79,7 +81,11 @@ class RoomFinanceRepository private constructor(
                 ) {
                     createInitialData().also { dao.replaceAll(it.toDb()) }
                 } else {
-                    saved.toModel()
+                    saved.toModel().also {
+                        // Ghi lại bộ đếm nếu bản lưu chưa có hoặc thấp hơn id đang dùng, để lần mở sau
+                        // không phụ thuộc vào việc giao dịch có id lớn nhất còn tồn tại hay không.
+                        if (it.lastId != saved.lastId) dao.putMeta(MetaEntity(LAST_ID, it.lastId))
+                    }
                 }
                 active = Store(dao)
                 state.value = userData
