@@ -93,7 +93,7 @@ fun App(nav: NavViewModel, display: Settings) {
                             Route.Register -> RegisterScreen()
                             Route.Forgot -> ForgotScreen()
                             Route.Main -> MainScreen(display)
-                            is Route.AddTxn -> AddTxnScreen(r.type, display.hideBalance)
+                            is Route.AddTxn -> AddTxnScreen(r.type, display.hideBalance, r.editId)
                             is Route.Plan -> PlanScreen(r.showGoals)
                             Route.Wallets -> WalletsScreen(display.hideBalance)
                             is Route.WalletDetail -> WalletDetailScreen(r.id, r.openSettings, display.hideBalance)

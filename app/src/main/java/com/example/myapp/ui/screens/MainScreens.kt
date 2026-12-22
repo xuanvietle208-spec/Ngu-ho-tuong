@@ -160,7 +160,6 @@ import com.example.myapp.ui.HeroStat
 import com.example.myapp.ui.IconBadge
 import com.example.myapp.ui.ListRow
 import com.example.myapp.ui.SectionHeader
-import com.example.myapp.ui.DayPickerDialog
 import com.example.myapp.ui.Segmented
 import com.example.myapp.ui.Tone
 import com.example.myapp.ui.TopBar
@@ -1098,6 +1097,7 @@ private fun SumCard(icon: ImageVector, tone: Pair<Color, Color>, value: String, 
 @Composable
 fun TransactionsScreen(vm: TransactionsViewModel) {
     val c = AppTheme.colors
+    val nav = LocalNav.current
     val searchFocus = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(vm) {
         if (vm.consumeSearchRequest()) searchFocus.requestFocus()
@@ -1194,36 +1194,21 @@ fun TransactionsScreen(vm: TransactionsViewModel) {
                         val label = if (due <= today) "Kỳ đang chờ" else "Kỳ tiếp theo"
                         Text("$label · ${FinanceDate.format(due)}", style = AppType.bodyBold)
                         if (due <= today) Text("App sẽ thử lại khi số dư thay đổi.", style = AppType.body)
-                        Text("Sửa ngày sẽ đặt lại lịch. Dừng lặp vẫn giữ lịch sử.", style = AppType.body)
+                        Text("Sửa sẽ áp dụng cho các kỳ sau; đổi ngày thì đặt lại lịch. Dừng lặp vẫn giữ lịch sử.", style = AppType.body)
                         TextButton({ writes.submit { vm.stopSchedule(t) } }) { Text("Dừng lặp hằng tháng") }
                     }
                 }
             },
             confirmButton = {
                 TextButton({
-                    vm.editingDateTxn = t
                     vm.selectedTxn = null
-                }) { Text("Sửa ngày") }
+                    nav.push(Route.AddTxn(t.type, editId = t.id))
+                }) { Text("Sửa") }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton({ vm.requestDelete(t) }) { Text("Xóa", color = c.expense) }
                     TextButton({ vm.selectedTxn = null }) { Text("Đóng") }
-                }
-            },
-        )
-    }
-    vm.editingDateTxn?.let { t ->
-        val context = androidx.compose.ui.platform.LocalContext.current
-        DayPickerDialog(
-            initialDay = t.day,
-            onDismiss = { vm.editingDateTxn = null },
-            onConfirm = { newDay ->
-                writes.submit {
-                    vm.updateDay(t, newDay)
-                    vm.dateError?.let {
-                        android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
-                    }
                 }
             },
         )

@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.myapp.ui.App
 import com.example.myapp.ui.navigation.NavViewModel
 import com.example.myapp.ui.navigation.Route
+import com.example.myapp.ui.screens.ScheduleNoticeDialog
 import com.example.myapp.ui.viewmodel.AppViewModel
 import com.example.myapp.ui.theme.MyAppTheme
 
@@ -33,7 +34,8 @@ class MainActivity : ComponentActivity() {
     }
     private val nav: NavViewModel by viewModels()
 
-    private val appLock = AppLock(this)
+    private val lockSession: LockSession by viewModels()
+    private val appLock = AppLock(this) { lockSession }
 
     override fun onStop() {
         if (!isChangingConfigurations) appLock.lock()
@@ -88,6 +90,9 @@ class MainActivity : ComponentActivity() {
                                 android.widget.Toast.LENGTH_LONG,
                             ).show()
                         }
+                    }
+                    appViewModel.scheduleNotice?.let { notice ->
+                        ScheduleNoticeDialog(notice, display.hideBalance, appViewModel::dismissScheduleNotice)
                     }
                     androidx.compose.runtime.CompositionLocalProvider(LocalAppLock provides appLock) {
                         unlockedState.SaveableStateProvider("unlocked") {

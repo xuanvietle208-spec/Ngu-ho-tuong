@@ -31,7 +31,8 @@ class MonthlySchedulesTest {
         assertEquals(20240531, after.txns.single { it.nextRepeatDay != null }.nextRepeatDay)
         assertEquals(4, after.txns.distinctBy { it.id }.size)
         assertEquals(after, after.toDb().toModel().postDueTransactions(20240430))
-        assertEquals(after, BackupCodec.decode(BackupCodec.encode(after)).postDueTransactions(20240430))
+        // Bản sao lưu không mang bộ đếm id (khi khôi phục lấy giá trị lớn hơn của máy).
+        assertEquals(after.copy(lastId = 0), BackupCodec.decode(BackupCodec.encode(after)).postDueTransactions(20240430))
     }
 
     @Test fun transferWaitsAndRetriesWithoutPartialDebit() {
@@ -43,6 +44,58 @@ class MonthlySchedulesTest {
         assertEquals(listOf(0L, 50L), after.wallets.map { it.balance })
         assertEquals(20240229, after.txns.first().day)
         assertSame(after, after.postDueTransactions(20240301))
+    }
+
+    @Test fun expensePostsEvenWhenWalletIsShortLikeManualEntry() {
+        val d = ledger(30, rent)
+        val after = d.postDueTransactions(20240229)
+        assertEquals(2, after.txns.size)
+        assertEquals(-20L, after.wallets.first { it.id == "a" }.balance)
+        assertEquals(20240331, after.txns.single { it.nextRepeatDay != null }.nextRepeatDay)
+        val notice = d.postDueWithNotice(20240229).notice!!
+        assertEquals(listOf(20240229 to -20L), notice.overdrafts.map { it.txn.day to it.wallet.balance })
+        assertEquals(after, d.postDueWithNotice(20240229).data)
+    }
+
+    @Test fun onlyPeriodsPostedWhileShortAreReported() {
+        // Ví 120, ba kỳ chi 50: tháng 2 còn 70, tháng 3 còn 20 (đủ tiền), chỉ tháng 4 thiếu.
+        val notice = ledger(120, rent).postDueWithNotice(20240430).notice!!
+        assertEquals(listOf(20240430 to -30L), notice.overdrafts.map { it.txn.day to it.wallet.balance })
+    }
+
+    @Test fun severalShortPeriodsAreAllReported() {
+        val posting = ledger(0, rent).postDueWithNotice(20240430)
+        assertEquals(-150L, posting.data.totalBalance)
+        assertEquals(listOf(-50L, -100L, -150L), posting.notice!!.overdrafts.map { it.wallet.balance })
+    }
+
+    @Test fun shortExpenseIsReportedEvenIfALaterIncomeCoversIt() {
+        // Kỳ chi 50 ngày 10 làm ví âm, kỳ thu 80 ngày 20 bù lại: vẫn phải báo kỳ chi.
+        val expense = rent.copy(day = 20240110, nextRepeatDay = 20240210)
+        val salary = rent.copy(id = 2, type = TxType.INCOME, amount = 80, categoryId = "salary",
+            day = 20240120, nextRepeatDay = 20240220)
+        val posting = ledger(0, expense, salary).postDueWithNotice(20240225)
+        assertEquals(30L, posting.data.wallets.first { it.id == "a" }.balance)
+        assertEquals(listOf(20240210 to -50L), posting.notice!!.overdrafts.map { it.txn.day to it.wallet.balance })
+    }
+
+    @Test fun noNoticeWhenWalletHasEnoughOrPeriodIsIncome() {
+        assertNull(ledger(200, rent).postDueWithNotice(20240229).notice)
+        // Ví đã âm từ trước mà kỳ lặp là khoản thu thì không báo.
+        val salary = rent.copy(type = TxType.INCOME, categoryId = "salary")
+        assertNull(ledger(-100, salary).postDueWithNotice(20240229).notice)
+    }
+
+    @Test fun noticesMergeInOrder() {
+        val a = Wallet("a", "A", -20, "cash")
+        val first = ScheduleNotice(listOf(Overdraft(rent, a)))
+        val later = ScheduleNotice(listOf(Overdraft(rent.copy(id = 2), a.copy(balance = -70))))
+        assertEquals(listOf(1L, 2L), (first + later).overdrafts.map { it.txn.id })
+    }
+
+    @Test fun expenseNeverUnderflowsTheBalance() {
+        val d = ledger(Long.MIN_VALUE + 10, rent)
+        assertSame(d, d.postDueTransactions(20240229))
     }
 
     @Test fun incomeBeforeExpenseOnSameDay() {

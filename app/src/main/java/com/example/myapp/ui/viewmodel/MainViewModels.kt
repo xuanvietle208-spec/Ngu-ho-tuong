@@ -428,7 +428,6 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
     }
 
     var selectedTxn by mutableStateOf<Txn?>(null)
-    var editingDateTxn by mutableStateOf<Txn?>(null)
     var deleteId by mutableStateOf<Long?>(null)
         private set
 
@@ -441,21 +440,6 @@ class TransactionsViewModel(private val finance: FinanceRepository) : ViewModel(
                 (type == null || it.type == type) &&
                 (all || it.title.contains(query, ignoreCase = true))
         }
-    }
-
-    var dateError by mutableStateOf<String?>(null)
-        private set
-
-    suspend fun updateDay(txn: Txn, newDay: Int) {
-        dateError = FinanceDate.transactionDayError(newDay)
-
-        if (dateError != null) return
-
-        finance.updateAndAwait {
-            it.updateTxnDay(txn.id, newDay)
-        }
-
-        editingDateTxn = null
     }
 
     suspend fun stopSchedule(txn: Txn) {

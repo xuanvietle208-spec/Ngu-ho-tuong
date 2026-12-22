@@ -38,6 +38,7 @@ fun FinanceData.toDb(): DbData {
         categories = categories.mapIndexed { i, c ->
             CategoryEntity(c.id, i, c.name, c.type.name, c.iconKey, c.colorHex)
         },
+        lastId = lastId,
     )
 }
 
@@ -76,4 +77,5 @@ fun DbData.toModel() = FinanceData(
             pos = it.pos
         )
     },
-)
+    lastId = lastId,
+).withIdFloor()

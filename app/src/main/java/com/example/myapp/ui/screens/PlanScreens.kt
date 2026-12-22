@@ -207,7 +207,7 @@ fun PlanScreen(showGoals: Boolean) {
 
                                 SmallButton(
                                     "Nạp tiền",
-                                    { vm.openDeposit(i) },
+                                    { vm.openDeposit(g) },
                                     Modifier.fillMaxWidth(),
                                     icon = Icons.Rounded.Add,
                                     fill = true
@@ -218,7 +218,7 @@ fun PlanScreen(showGoals: Boolean) {
 
                                 SmallButton(
                                     "Rút tiền",
-                                    { vm.openWithdraw(i) },
+                                    { vm.openWithdraw(g) },
                                     Modifier.fillMaxWidth(),
                                     fill = false
                                 )

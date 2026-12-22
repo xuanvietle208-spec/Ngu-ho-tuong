@@ -54,7 +54,10 @@ class WalletOpsTest {
     @Test fun newEmptyWalletCanBeDeleted() {
         val added = data.addWallet("ZaloPay", 0, "wallet")
         val id = added.wallets.last().id
-        assertEquals(data, added.deleteWallet(id))
+        val removed = added.deleteWallet(id)
+        // Nội dung trở về như cũ; bộ đếm id không lùi để id ví vừa xóa không bị cấp lại.
+        assertEquals(data, removed.copy(lastId = data.lastId))
+        assertEquals(id, "w${removed.lastId}")
     }
 
     @Test fun topUpFromAnotherWalletKeepsTotal() {

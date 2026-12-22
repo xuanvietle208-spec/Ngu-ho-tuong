@@ -198,6 +198,28 @@ service cloud.firestore {
 
       match /expenses/{expenseId} {
 
+        // Chia theo số tiền: mỗi người cùng chia có đúng một phần, là số nguyên dương,
+        // và các phần cộng lại bằng khoản chi. Rules không có vòng lặp nên cộng tay; tối đa 15 người
+        // để không chạm giới hạn 1000 biểu thức mỗi yêu cầu.
+        // Phần sai trả về số âm lớn hơn mọi tổng hợp lệ, nên các phần khác không bù lại được.
+        function part(s, amount, i) {
+          return i >= s.size() ? 0
+              : (s[i] is int && s[i] > 0 && s[i] <= amount ? s[i] : -1000000000000000);
+        }
+
+        function fiveParts(s, amount, i) {
+          return part(s, amount, i) + part(s, amount, i + 1) + part(s, amount, i + 2)
+              + part(s, amount, i + 3) + part(s, amount, i + 4);
+        }
+
+        function validShares(d) {
+          let s = d.shares.values();
+          return d.shares is map
+              && s.size() <= 15
+              && d.shares.keys().toSet() == d.participants.toSet()
+              && fiveParts(s, d.amount, 0) + fiveParts(s, d.amount, 5) + fiveParts(s, d.amount, 10) == d.amount;
+        }
+
         function validExpense(d) {
 
           let ids = get(
@@ -211,7 +233,8 @@ service cloud.firestore {
                 'participants',
                 'author',
                 'createdAt',
-                'categoryId'
+                'categoryId',
+                'shares'
           ])
               && (!('categoryId' in d) || (d.categoryId is string && d.categoryId.trim().size() > 0 && d.categoryId.size() <= 40))
 
@@ -240,7 +263,9 @@ service cloud.firestore {
               && d.participants.toSet().size()
                   == d.participants.size()
 
-              && ids.hasAll(d.participants);
+              && ids.hasAll(d.participants)
+
+              && (!('shares' in d) || validShares(d));
         }
 
         allow read: if member();
@@ -250,12 +275,13 @@ service cloud.firestore {
             && validExpense(request.resource.data)
             && bumped();
 
+        // Người ghi hoặc chủ nhóm được hủy, để khoản chi ghi sai không nằm mãi trong sổ.
         // Chỉ hủy được khoản chi mà người trả và mọi người cùng chia vẫn còn trong nhóm;
         // nếu không, hủy sau khi ai đó rời nhóm sẽ làm phát sinh nợ không thanh toán được.
         allow update: if member()
             && live()
             && bumped()
-            && resource.data.author == request.auth.uid
+            && (resource.data.author == request.auth.uid || groupOwner())
             && get(groupPath()).data.memberUids.hasAll(resource.data.participants)
             && resource.data.paidBy in get(groupPath()).data.memberUids
 
