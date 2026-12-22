@@ -314,8 +314,16 @@ class PlanViewModel(
 
     // Mở hộp thoại nạp tiền
     fun openDeposit(index: Int) {
-        val goal = data.value.goals.getOrNull(index)
-            ?: return
+        openDeposit(data.value.goals.getOrNull(index) ?: return)
+    }
+
+    /**
+     * Mở hộp thoại cho đúng mục tiêu [goal] người dùng vừa bấm (đối tượng đang hiển thị), không đọc lại
+     * theo vị trí: danh sách có thể đã đổi giữa lúc vẽ và lúc bấm. Mục tiêu không còn nguyên vẹn thì bỏ qua.
+     */
+    fun openDeposit(goal: Goal) {
+        val index = data.value.goals.indexOfFirst { it === goal }
+        if (index < 0) return
 
         if (goal.isCompleted) return
 
@@ -341,8 +349,12 @@ class PlanViewModel(
     }
 
     fun openWithdraw(index: Int) {
-        val goal = data.value.goals.getOrNull(index)
-            ?: return
+        openWithdraw(data.value.goals.getOrNull(index) ?: return)
+    }
+
+    fun openWithdraw(goal: Goal) {
+        val index = data.value.goals.indexOfFirst { it === goal }
+        if (index < 0) return
 
         if (goal.saved <= 0L) return
 
@@ -371,7 +383,7 @@ class PlanViewModel(
 
     // Xác nhận nạp tiền
     suspend fun saveDeposit(): Boolean {
-        val index = depositIndex ?: return false
+        if (depositIndex == null) return false
 
         if (depositWalletId.isBlank()) {
             depositError = "Vui lòng chọn ví"
@@ -406,24 +418,11 @@ class PlanViewModel(
 
         return try {
             finance.updateAndAwait { current ->
-                require(
-                    current.goals.getOrNull(index) === expectedGoal
-                ) {
-                    "Mục tiêu đã thay đổi, vui lòng mở lại"
-                }
-
+                // Tìm lại đúng mục tiêu đã chọn khi mở hộp thoại, không dùng vị trí cũ.
                 if (withdrawing) {
-                    current.withdrawGoal(
-                        goalIndex = index,
-                        walletId = walletId,
-                        amount = amount
-                    )
+                    current.withdrawGoal(expectedGoal, walletId, amount)
                 } else {
-                    current.deposit(
-                        goalIndex = index,
-                        walletId = walletId,
-                        amount = amount
-                    )
+                    current.deposit(expectedGoal, walletId, amount)
                 }
             }
             closeDeposit()
@@ -458,18 +457,7 @@ class PlanViewModel(
 
         return try {
 
-            finance.updateAndAwait { current ->
-
-                val index = current.goals.indexOfFirst {
-                    it === goal
-                }
-
-                require(index >= 0) {
-                    "Mục tiêu đã thay đổi, vui lòng mở lại"
-                }
-
-                current.deleteGoal(index)
-            }
+            finance.updateAndAwait { current -> current.deleteGoal(goal) }
 
             cancelDeleteGoal()
 

@@ -101,6 +101,8 @@ data class FinanceData(
     val goals: List<Goal> = emptyList(),
     val groups: List<Group> = emptyList(),
     val categories: List<Category> = emptyList(),
+    /** Id lớn nhất từng cấp cho giao dịch hoặc ví. Không giảm khi xóa, được lưu trong Room. */
+    val lastId: Long = 0L,
 ) {
     val effectiveCategories: List<Category>
         get() = categories.ifEmpty { Catalog.categories }
@@ -213,11 +215,36 @@ data class FinanceData(
             .sortedByDescending { it.second }
 
     // ---- Thao tác ----
-    private fun nextId(): Long {
-        val maxTxn = txns.maxOfOrNull { it.id } ?: 0L
-        val maxWallet = wallets.mapNotNull { it.id.removePrefix("w").toLongOrNull() }.maxOrNull() ?: 0L
-        return maxOf(100L, maxTxn + 1, maxWallet + 1)
-    }
+    /**
+     * Id mới, không trùng id đang có và không lấy lại id của giao dịch/ví đã xóa.
+     *
+     * Chỉ lấy "id lớn nhất + 1" thì xóa giao dịch mới nhất rồi thêm giao dịch khác sẽ nhận lại đúng
+     * id cũ, dễ gây nhầm ở chỗ còn giữ id (hoàn tác, lịch lặp). Vì vậy dùng bộ đếm [lastId] chỉ tăng,
+     * được lưu cùng dữ liệu; không phụ thuộc đồng hồ máy. Dữ liệu cũ chưa có bộ đếm thì bắt đầu từ
+     * id lớn nhất đang có. Nơi cấp id phải ghi lại [lastId] = id vừa cấp.
+     */
+    private fun nextId(): Long = maxOf(99L, lastId, highestId) + 1
+
+    /** Id lớn nhất đang dùng bởi giao dịch hoặc ví (id ví có dạng "w<số>"). */
+    val highestId: Long
+        get() {
+            val maxTxn = txns.maxOfOrNull { it.id } ?: 0L
+            val maxWallet = wallets.mapNotNull { it.id.removePrefix("w").toLongOrNull() }.maxOrNull() ?: 0L
+            return maxOf(maxTxn, maxWallet)
+        }
+
+    /**
+     * Đưa bộ đếm lên ít nhất bằng id lớn nhất đang có. Dùng khi nạp dữ liệu chưa có bộ đếm (nâng cấp từ
+     * bản cũ) hoặc dữ liệu từ nơi khác (khôi phục bản sao lưu): nếu không, xóa giao dịch có id lớn nhất
+     * rồi thêm mới sẽ nhận lại đúng id đó.
+     */
+    fun withIdFloor(): FinanceData = if (lastId >= highestId) this else copy(lastId = highestId)
+
+    /**
+     * Bộ đếm ít nhất bằng [other] (thường là bộ đếm của máy khi nhận dữ liệu từ bản sao lưu) và bằng id lớn
+     * nhất đang có. Gọi trước mọi thao tác cấp id trên dữ liệu đó (như ghi bù giao dịch lặp).
+     */
+    fun withCounterAtLeast(other: Long): FinanceData = copy(lastId = maxOf(lastId, other)).withIdFloor()
 
     private fun List<Wallet>.adjust(walletId: String, delta: Long) =
         map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it }
@@ -234,6 +261,12 @@ data class FinanceData(
     ): FinanceData {
         val error = FinanceDate.transactionDayError(day)
         require(error == null) { error.orEmpty() }
+
+        // Ví không tồn tại thì không ghi gì: nếu không, giao dịch vẫn được lưu mà số dư không đổi,
+        // và bản sao lưu sau đó sẽ bị từ chối vì tham chiếu tới ví không có.
+        require(wallets.any { it.id == walletId }) {
+            if (type == TxType.TRANSFER) "Ví nguồn không tồn tại" else "Ví không tồn tại"
+        }
 
         val t = Txn(
             id = nextId(),
@@ -279,7 +312,8 @@ data class FinanceData(
 
         return copy(
             txns = listOf(t) + txns,
-            wallets = w
+            wallets = w,
+            lastId = t.id,
         )
     }
 
@@ -299,7 +333,67 @@ data class FinanceData(
         )
     }
 
-    private fun walletsAfterDeletion(t: Txn): List<Wallet> =
+    /**
+     * Sửa toàn bộ nội dung của giao dịch [original]: hoàn lại số dư theo bản cũ rồi áp dụng bản mới.
+     * Giữ nguyên id và vị trí. Giao dịch gốc của lịch lặp: các kỳ sau dùng nội dung mới; đổi ngày thì
+     * đặt lại lịch như [updateTxnDay]; [recurring] = false thì dừng lặp, true thì bắt đầu lặp.
+     *
+     * [original] phải còn đúng như lúc người dùng mở để sửa. Nếu lịch lặp vừa đổi giao dịch thì từ chối,
+     * tránh ghi đè lên dữ liệu người dùng chưa thấy.
+     */
+    fun updateTxn(
+        original: Txn,
+        title: String,
+        amount: Long,
+        type: TxType,
+        categoryId: String,
+        walletId: String,
+        toWalletId: String? = null,
+        day: Int,
+        recurring: Boolean = original.nextRepeatDay != null,
+    ): FinanceData {
+        val index = txns.indexOfFirst { it.id == original.id }
+        require(index >= 0) { "Giao dịch không còn tồn tại" }
+        require(txns[index] == original) { "Giao dịch vừa thay đổi, vui lòng mở lại" }
+        val error = FinanceDate.transactionDayError(day)
+        require(error == null) { error.orEmpty() }
+        require(amount in 1L..999_999_999_999L) { "Số tiền phải từ 1 đến 12 chữ số" }
+        require(wallets.any { it.id == walletId }) {
+            if (type == TxType.TRANSFER) "Ví nguồn không tồn tại" else "Ví không tồn tại"
+        }
+        val target = if (type == TxType.TRANSFER) {
+            requireNotNull(toWalletId) { "Chưa chọn ví đích" }
+            require(walletId != toWalletId) { "Ví nguồn và ví đích phải khác nhau" }
+            require(wallets.any { it.id == toWalletId }) { "Ví đích không tồn tại" }
+            toWalletId
+        } else null
+
+        val updated = original.copy(
+            title = title,
+            amount = amount,
+            type = type,
+            categoryId = if (type == TxType.TRANSFER) "transfer" else categoryId,
+            walletId = walletId,
+            toWalletId = target,
+            day = day,
+            nextRepeatDay = when {
+                !recurring -> null
+                original.nextRepeatDay == null || original.day != day -> firstRepeat(day, FinanceDate.today())
+                else -> original.nextRepeatDay
+            },
+        )
+        if (updated == original) return this
+        val restored = walletsAfterDeletion(original)
+        val w = when (type) {
+            TxType.EXPENSE -> restored.adjust(walletId, -amount)
+            TxType.INCOME -> restored.adjust(walletId, amount)
+            TxType.TRANSFER -> restored.adjust(walletId, -amount).adjust(checkNotNull(target), amount)
+        }
+        return copy(txns = txns.toMutableList().also { it[index] = updated }, wallets = w)
+    }
+
+    /** Số dư các ví nếu bỏ giao dịch [t] (như khi xóa nó). */
+    internal fun walletsAfterDeletion(t: Txn): List<Wallet> =
         when (t.type) {
             TxType.EXPENSE -> wallets.adjust(t.walletId, t.amount)
             TxType.INCOME -> wallets.adjust(t.walletId, -t.amount)
@@ -325,8 +419,10 @@ data class FinanceData(
         return copy(txns = txns - t, wallets = walletsAfterDeletion(t))
     }
 
-    fun addWallet(name: String, balance: Long, iconKey: String = "wallet") =
-        copy(wallets = wallets + Wallet("w${nextId()}", name, balance, iconKey))
+    fun addWallet(name: String, balance: Long, iconKey: String = "wallet"): FinanceData {
+        val id = nextId()
+        return copy(wallets = wallets + Wallet("w$id", name, balance, iconKey), lastId = id)
+    }
 
     fun renameWallet(id: String, name: String) = copy(wallets = wallets.map { if (it.id == id) it.copy(name = name) else it })
 
@@ -526,6 +622,28 @@ data class FinanceData(
             goals = goals + newGoal
         )
     }
+
+    /**
+     * Vị trí của đúng mục tiêu [goal] (so sánh cùng đối tượng, không so giá trị).
+     * Mục tiêu đã bị sửa, xóa hoặc dữ liệu được nạp lại thì không còn khớp, nên thao tác bị từ chối
+     * thay vì rơi vào mục tiêu khác đang nằm ở vị trí cũ.
+     */
+    private fun indexOfGoal(goal: Goal): Int {
+        val index = goals.indexOfFirst { it === goal }
+        require(index >= 0) { "Mục tiêu đã thay đổi, vui lòng mở lại" }
+        return index
+    }
+
+    /** Nạp tiền vào đúng mục tiêu người dùng đã chọn. */
+    fun deposit(goal: Goal, walletId: String, amount: Long): FinanceData =
+        deposit(indexOfGoal(goal), walletId, amount)
+
+    /** Rút tiền từ đúng mục tiêu người dùng đã chọn. */
+    fun withdrawGoal(goal: Goal, walletId: String, amount: Long): FinanceData =
+        withdrawGoal(indexOfGoal(goal), walletId, amount)
+
+    /** Xóa đúng mục tiêu người dùng đã chọn. */
+    fun deleteGoal(goal: Goal): FinanceData = deleteGoal(indexOfGoal(goal))
 
     fun deposit(
         goalIndex: Int,

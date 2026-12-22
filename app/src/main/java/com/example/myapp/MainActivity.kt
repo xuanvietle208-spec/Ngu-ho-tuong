@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.myapp.ui.App
 import com.example.myapp.ui.navigation.NavViewModel
 import com.example.myapp.ui.navigation.Route
+import com.example.myapp.ui.screens.ScheduleNoticeDialog
 import com.example.myapp.ui.viewmodel.AppViewModel
 import com.example.myapp.ui.theme.MyAppTheme
 
@@ -89,6 +90,9 @@ class MainActivity : ComponentActivity() {
                                 android.widget.Toast.LENGTH_LONG,
                             ).show()
                         }
+                    }
+                    appViewModel.scheduleNotice?.let { notice ->
+                        ScheduleNoticeDialog(notice, display.hideBalance, appViewModel::dismissScheduleNotice)
                     }
                     androidx.compose.runtime.CompositionLocalProvider(LocalAppLock provides appLock) {
                         unlockedState.SaveableStateProvider("unlocked") {

@@ -441,4 +441,70 @@ class GoalTest {
         assertEquals(data.txns, result.txns)
     }
 
+
+    // ---- Thao tác theo đúng mục tiêu, không theo vị trí ----
+
+    @Test
+    fun depositByGoalFollowsTheGoalAfterReorder() {
+        val laptop = data.goals[1]
+        val reordered = data.copy(goals = data.goals.reversed()) // "Mua laptop" giờ ở vị trí 0
+
+        val result = reordered.deposit(laptop, "cash", 100_000)
+
+        assertEquals(laptop.saved + 100_000, result.goals.first { it.name == "Mua laptop" }.saved)
+        assertEquals(data.goals[0].saved, result.goals.first { it.name == "Quỹ du lịch Nhật" }.saved)
+    }
+
+    @Test
+    fun withdrawByGoalFollowsTheGoalAfterReorder() {
+        val travel = data.goals[0]
+        val reordered = data.copy(goals = data.goals.reversed())
+
+        val result = reordered.withdrawGoal(travel, "cash", 500_000)
+
+        assertEquals(travel.saved - 500_000, result.goals.first { it.name == "Quỹ du lịch Nhật" }.saved)
+        assertEquals(data.goals[1].saved, result.goals.first { it.name == "Mua laptop" }.saved)
+    }
+
+    @Test
+    fun staleGoalIsRefusedInsteadOfHittingAnotherGoal() {
+        val travel = data.goals[0]
+        // Mục tiêu bị xóa: một mục tiêu khác đang nằm ở vị trí 0.
+        val withoutTravel = data.copy(goals = listOf(data.goals[1]))
+        for (op in listOf<() -> Unit>(
+            { withoutTravel.deposit(travel, "cash", 1) },
+            { withoutTravel.withdrawGoal(travel, "cash", 1) },
+            { withoutTravel.deleteGoal(travel) },
+        )) {
+            try {
+                op()
+                org.junit.Assert.fail("phải từ chối mục tiêu không còn")
+            } catch (e: IllegalArgumentException) {
+                assertEquals("Mục tiêu đã thay đổi, vui lòng mở lại", e.message)
+            }
+        }
+    }
+
+    @Test
+    fun equalButDifferentGoalIsNotConfusedWithTheChosenOne() {
+        // Hai mục tiêu giống hệt nhau: chỉ đúng đối tượng đã chọn mới được nạp.
+        val a = Goal("Quỹ", 1_000_000, 0)
+        val b = Goal("Quỹ", 1_000_000, 0)
+        val d = data.copy(goals = listOf(a, b))
+
+        val result = d.deposit(b, "cash", 100_000)
+
+        assertEquals(0L, result.goals[0].saved)
+        assertEquals(100_000L, result.goals[1].saved)
+    }
+
+    @Test
+    fun deleteByGoalRemovesOnlyThatGoal() {
+        val empty = Goal("Trống", 1_000_000, 0)
+        val d = data.copy(goals = listOf(empty) + data.goals)
+
+        val result = d.deleteGoal(empty)
+
+        assertEquals(data.goals, result.goals)
+    }
 }

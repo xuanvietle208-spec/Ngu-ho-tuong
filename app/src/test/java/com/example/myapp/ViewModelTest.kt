@@ -9,6 +9,7 @@ import com.example.myapp.data.Wallet
 import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.postDueTransactions
+import com.example.myapp.domain.postDueWithNotice
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.AppViewModel
 import com.example.myapp.ui.viewmodel.FinanceWriteViewModel
@@ -297,6 +298,25 @@ class ViewModelTest {
         assertFalse(vm.openFailed)
     }
 
+    @Test fun appReportsRecurringExpenseThatOverdrawsAWallet() = kotlinx.coroutines.runBlocking {
+        val today = com.example.myapp.domain.FinanceDate.today()
+        val repo = FakeFinance()
+        repo.data.value = FinanceData(
+            wallets = listOf(Wallet("cash", "Tiền mặt", 10_000, "cash")),
+            txns = listOf(com.example.myapp.data.Txn(1, "Tiền nhà", "bills", "cash", amount = 50_000,
+                type = TxType.EXPENSE, day = 20240115, nextRepeatDay = today)),
+        )
+        val vm = AppViewModel(FakeAuth(), repo, flowOf(Settings()))
+        val job = launch { vm.observeSchedules(today) }
+        kotlinx.coroutines.withTimeout(5_000) { while (vm.scheduleNotice == null) kotlinx.coroutines.delay(10) }
+        job.cancel()
+        val notice = checkNotNull(vm.scheduleNotice)
+        assertEquals(listOf("Tiền nhà" to -40_000L), notice.overdrafts.map { it.txn.title to it.wallet.balance })
+        assertEquals(-40_000L, repo.data.value.totalBalance)
+        vm.dismissScheduleNotice()
+        assertNull(vm.scheduleNotice)
+    }
+
     @Test fun walletDeletionRechecksBalanceBeforeConfirming() = runTest {
         val repo = FakeFinance()
         repo.data.value = FinanceData(wallets = listOf(Wallet("cash", "Tiền mặt", 80_000, "cash")))
@@ -482,7 +502,8 @@ class ViewModelTest {
         assertEquals(0L, repo.data.value.totalBalance)
     }
 
-    @Test fun confirmationDoesNotAllowFutureMonthlyExpensesToOverdraw() = runTest {
+    @Test fun recurringExpenseKeepsPostingWhenShortAndIsReported() = runTest {
+        // Cùng quy tắc với thêm tay: kỳ sau vẫn ghi khi ví thiếu tiền, và người dùng được báo.
         val repo = FakeFinance()
         repo.data.value = com.example.myapp.data.createInitialData()
         val vm = AddTxnViewModel(repo, TxType.EXPENSE)
@@ -491,8 +512,15 @@ class ViewModelTest {
         assertFalse(vm.save())
         assertTrue(vm.save(checkNotNull(vm.pendingDeficit)))
         val saved = repo.data.value
-        val due = checkNotNull(saved.txns.single().nextRepeatDay)
-        assertEquals(saved, saved.postDueTransactions(due))
+        val original = saved.txns.single()
+        // Giả lập kỳ tới đã đến hạn hôm nay.
+        val today = com.example.myapp.domain.FinanceDate.today()
+        val due = saved.copy(txns = listOf(original.copy(nextRepeatDay = today)))
+        val posting = due.postDueWithNotice(today)
+        val posted = posting.data
+        assertEquals(2, posted.txns.size)
+        assertEquals(-100_000L, posted.wallets.single { it.id == original.walletId }.balance)
+        assertEquals(listOf(today), checkNotNull(posting.notice).overdrafts.map { it.txn.day })
     }
 
     @Test fun expenseCannotWrapNegativeBalanceIntoPositive() = runTest {
@@ -1506,14 +1534,14 @@ class ViewModelTest {
         assertEquals(20261201, repo.data.value.txns.first().day)
     }
 
-    @Test fun transactionsViewModelUpdateDayUpdatesRepoAndClearsState() = runTest {
+    @Test fun editFormUpdatesDayWithoutChangingBalance() = runTest {
         val repo = FakeFinance()
-        val vm = com.example.myapp.ui.viewmodel.TransactionsViewModel(repo)
         val target = repo.data.value.txns.first()
-        vm.editingDateTxn = target
-        vm.updateDay(target, 20261120)
+        val vm = AddTxnViewModel(repo, TxType.EXPENSE, editId = target.id)
+        vm.day = 20261120
+        assertTrue(vm.save())
         assertEquals(20261120, repo.data.value.txns.first { it.id == target.id }.day)
-        assertNull(vm.editingDateTxn)
+        assertEquals(SampleData.totalBalance, repo.data.value.totalBalance)
     }
 
     @Test fun reportViewModelPreservesPendingSaveAndWritesNonEmptyOutput() = kotlinx.coroutines.test.runTest {
@@ -1562,4 +1590,63 @@ class ViewModelTest {
         assertNull(vm.pendingSaveReport)
     }
 
+
+    // ---- Nạp tiền vào mục tiêu khi danh sách thay đổi trong lúc hộp thoại đang mở ----
+
+    @Test
+    fun depositGoesToTheChosenGoalEvenIfListIsReordered() = runTest {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo, showGoals = true)
+        val laptop = repo.data.value.goals[1]
+
+        vm.openDeposit(1) // chọn "Mua laptop"
+        vm.selectDepositWallet("cash")
+        vm.onDepositAmount("100000")
+        repo.data.update { it.copy(goals = it.goals.reversed()) } // danh sách đổi thứ tự
+
+        assertTrue(vm.saveDeposit())
+
+        val goals = repo.data.value.goals
+        assertEquals(laptop.saved + 100_000, goals.first { it.name == "Mua laptop" }.saved)
+        assertEquals(SampleData.goals[0].saved, goals.first { it.name == "Quỹ du lịch Nhật" }.saved)
+    }
+
+    @Test
+    fun openingDialogUsesTheGoalThatWasShownNotTheOneNowAtThatPosition() = runTest {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo, showGoals = true)
+        val shown = repo.data.value.goals[0] // đang hiển thị ở vị trí 0: "Quỹ du lịch Nhật"
+        repo.data.update { it.copy(goals = it.goals.reversed()) } // đổi thứ tự trước khi bấm
+
+        vm.openDeposit(shown)
+        assertEquals("Quỹ du lịch Nhật", vm.selectedGoal?.name)
+        vm.selectDepositWallet("cash")
+        vm.onDepositAmount("100000")
+        assertTrue(vm.saveDeposit())
+        assertEquals(shown.saved + 100_000, repo.data.value.goals.first { it.name == "Quỹ du lịch Nhật" }.saved)
+        assertEquals(SampleData.goals[1].saved, repo.data.value.goals.first { it.name == "Mua laptop" }.saved)
+
+        // Mục tiêu đã thay đổi hoặc bị xóa thì không mở hộp thoại cho mục tiêu khác.
+        vm.closeDeposit()
+        vm.openWithdraw(shown)
+        assertNull(vm.selectedGoal)
+        assertNull(vm.depositIndex)
+    }
+
+    @Test
+    fun depositIsRefusedIfTheChosenGoalWasRemoved() = runTest {
+        val repo = FakeFinance()
+        val vm = PlanViewModel(repo, showGoals = true)
+
+        vm.openDeposit(0) // chọn "Quỹ du lịch Nhật"
+        vm.selectDepositWallet("cash")
+        vm.onDepositAmount("100000")
+        repo.data.update { it.copy(goals = listOf(it.goals[1])) } // mục tiêu đã chọn bị xóa
+
+        assertFalse(vm.saveDeposit())
+
+        assertEquals("Mục tiêu đã thay đổi, vui lòng mở lại", vm.depositError)
+        assertEquals(SampleData.goals[1].saved, repo.data.value.goals.single().saved) // không nạp nhầm
+        assertEquals(SampleData.totalBalance, repo.data.value.totalBalance)
+    }
 }
