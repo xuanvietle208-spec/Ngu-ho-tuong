@@ -113,7 +113,22 @@ await t('người ghi hủy khoản chi kèm tăng bộ đếm', () => assertSuc
 await seed();
 await t('hủy khoản chi không tăng bộ đếm bị từ chối', () => assertFails(voidExpense(binh, { bump: 0 })));
 await seed();
-await t('người khác không hủy được', () => assertFails(voidExpense(chi)));
+await t('thành viên khác không hủy được', () => assertFails(voidExpense(chi)));
+await seed();
+await t('chủ nhóm hủy được khoản chi của thành viên', () => assertSucceeds(voidExpense(an)));
+await t('khoản đã hủy thì chủ nhóm không hủy lại', () => assertFails(voidExpense(an)));
+await seed();
+await t('chủ nhóm hủy mà không tăng bộ đếm bị từ chối', () => assertFails(voidExpense(an, { bump: 0 })));
+await t('chủ nhóm không sửa được số tiền khoản chi', () => assertFails((() => {
+  const b = writeBatch(an);
+  b.update(doc(an, G + '/expenses/e1'), { voidedAt: serverTimestamp(), amount: 1 });
+  b.update(doc(an, G), { ledgerRev: increment(1) });
+  return b.commit();
+})()));
+await seed({ memberUids: ['an', 'binh'], ledgerUids: ['an', 'binh', 'chi'] });
+await t('chi đã rời nhóm: chủ nhóm cũng không hủy được', () => assertFails(voidExpense(an)));
+await seed({ deletingAt: new Date() });
+await t('nhóm đang xóa: chủ nhóm không hủy được', () => assertFails(voidExpense(an)));
 await seed({ memberUids: ['an', 'binh'], ledgerUids: ['an', 'binh', 'chi'] });
 await t('chi đã rời nhóm: không hủy được khoản chi có chi', () => assertFails(voidExpense(binh)));
 await seed({ memberUids: ['an', 'chi'], ledgerUids: ['an', 'binh', 'chi'] });

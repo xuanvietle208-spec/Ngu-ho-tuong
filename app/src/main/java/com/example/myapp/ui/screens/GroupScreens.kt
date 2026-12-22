@@ -848,13 +848,15 @@ private fun ExpenseDetailDialog(
                 if (row.canVoid(group, book.uid) && !group.deleting) {
                     ConfirmAction(
                         "Hủy khoản chi",
-                        "${row.title} · ${row.amount.vnd()}\nKhoản chi sẽ biến mất khỏi danh sách và công nợ được tính lại. Không hoàn tiền.",
+                        "${row.title} · ${row.amount.vnd()}\n" +
+                            (if (row.author == book.uid) "" else "Khoản này do ${book.label(row.author)} ghi, hãy báo cho họ biết. ") +
+                            "Khoản chi sẽ biến mất khỏi danh sách và công nợ được tính lại. Không hoàn tiền.",
                         vm
                     ) {
                         vm.voidExpense(group, book, row)
                         close()
                     }
-                } else if (row.author == book.uid && !group.deleting) {
+                } else if ((row.author == book.uid || group.isOwner(book.uid)) && !group.deleting) {
                     Text("Không hủy được vì có người đã rời nhóm.", color = c.textMuted)
                 }
             }

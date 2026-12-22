@@ -125,7 +125,7 @@ class LedgerGuardTest {
     }
 
     @Test
-    fun voidingNeedsTheAuthorAndAnActiveExpense() {
+    fun voidingNeedsTheAuthorOrOwnerAndAnActiveExpense() {
         assertFalse(lunch.canVoid(group, "chi"))
         assertFalse(lunch.copy(voided = true).canVoid(group, "binh"))
 
@@ -133,5 +133,15 @@ class LedgerGuardTest {
         val afterKick = group.copy(memberUids = listOf("owner", "binh"))
         val solo = lunch.copy(participants = listOf("binh"))
         assertTrue(solo.canVoid(afterKick, "binh"))
+    }
+
+    @Test
+    fun ownerCanVoidAnExpenseRecordedByAMember() {
+        assertTrue(lunch.canVoid(group, "owner"))
+        assertFalse(lunch.copy(voided = true).canVoid(group, "owner"))
+
+        // Có người đã rời nhóm thì chủ nhóm cũng không hủy được
+        val afterKick = group.copy(memberUids = listOf("owner", "binh"))
+        assertFalse(lunch.canVoid(afterKick, "owner"))
     }
 }
