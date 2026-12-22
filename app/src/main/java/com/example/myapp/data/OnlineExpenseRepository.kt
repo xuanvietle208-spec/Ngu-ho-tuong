@@ -22,13 +22,13 @@ data class OnlineExpense(
     val voided: Boolean = false,
     val categoryId: String? = null
 ) {
-    // Chỉ người ghi mới hủy được, và chỉ khi người trả cùng mọi người chia vẫn còn trong nhóm.
+    // Người ghi hoặc chủ nhóm hủy được, và chỉ khi người trả cùng mọi người chia vẫn còn trong nhóm.
     // Nếu ai đó đã rời nhóm, hủy khoản chi sẽ làm phát sinh nợ mà họ không thanh toán được nữa.
     fun canVoid(
         group: SharedGroup,
         uid: String
     ): Boolean =
-        author == uid &&
+        (author == uid || group.isOwner(uid)) &&
                 !voided &&
                 group.isMember(uid) &&
                 group.isMember(paidBy) &&

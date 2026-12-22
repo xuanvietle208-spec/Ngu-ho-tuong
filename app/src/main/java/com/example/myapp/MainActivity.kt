@@ -34,7 +34,8 @@ class MainActivity : ComponentActivity() {
     }
     private val nav: NavViewModel by viewModels()
 
-    private val appLock = AppLock(this)
+    private val lockSession: LockSession by viewModels()
+    private val appLock = AppLock(this) { lockSession }
 
     override fun onStop() {
         if (!isChangingConfigurations) appLock.lock()
