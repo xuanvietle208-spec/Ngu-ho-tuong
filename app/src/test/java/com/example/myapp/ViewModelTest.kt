@@ -1562,4 +1562,39 @@ class ViewModelTest {
         assertNull(vm.pendingSaveReport)
     }
 
+    @Test fun reportViewModelOverviewFiltersByMonthAndSelectedDay() {
+        val repo = FakeFinance()
+        val vm = com.example.myapp.ui.viewmodel.ReportViewModel(repo)
+        val range = vm.overviewMonthRange(20261207)
+
+        val monthTxns = vm.overviewTransactions(repo.data.value, range)
+        assertTrue(monthTxns.isNotEmpty())
+        assertTrue(monthTxns.none { it.type == TxType.TRANSFER })
+
+        val activeDays = vm.overviewDaysWithActivity(repo.data.value, range)
+        assertTrue(20261207 in activeDays)
+
+        vm.selectOverviewDay(20261207)
+        val dayTxns = vm.overviewTransactions(repo.data.value, range)
+        assertTrue(dayTxns.isNotEmpty())
+        assertTrue(dayTxns.all { it.day == 20261207 })
+
+        vm.selectOverviewDay(20261207)
+        assertNull(vm.selectedOverviewDay)
+        assertEquals(monthTxns.size, vm.overviewTransactions(repo.data.value, range).size)
+    }
+
+    @Test fun reportViewModelCalendarBuildsValidMonthGrid() {
+        val range = com.example.myapp.domain.ReportDateUtils.getRange(
+            com.example.myapp.domain.ReportPeriod.MONTH,
+            20261207,
+            0,
+        )
+        val cells = com.example.myapp.ui.viewmodel.ReportViewModel.buildMonthCalendarCells(range)
+        assertEquals(0, cells.size % 7)
+        assertTrue(20261201 in cells)
+        assertTrue(20261231 in cells)
+        assertEquals(31, cells.count { it != null })
+    }
+
 }

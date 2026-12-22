@@ -56,6 +56,15 @@ class ReportViewModel(
     var period by mutableStateOf(ReportPeriod.MONTH)
         private set
 
+    // 0: Biểu đồ, 1: Tổng quan (lịch theo tháng)
+    var reportTab by mutableIntStateOf(0)
+
+    var overviewMonthOffset by mutableIntStateOf(0)
+        private set
+
+    var selectedOverviewDay by mutableStateOf<Int?>(null)
+        private set
+
     // Độ lệch so với kỳ hiện tại
     var offset by mutableIntStateOf(0)
         private set
@@ -94,6 +103,50 @@ class ReportViewModel(
     // Kiểm tra có thể chuyển sang kỳ sau không
     val canGoNext: Boolean
         get() = offset < 0
+
+    fun previousOverviewMonth() {
+        overviewMonthOffset--
+        selectedOverviewDay = null
+    }
+
+    fun nextOverviewMonth() {
+        if (overviewMonthOffset < 0) {
+            overviewMonthOffset++
+            selectedOverviewDay = null
+        }
+    }
+
+    fun resetOverviewMonth() {
+        overviewMonthOffset = 0
+        selectedOverviewDay = null
+    }
+
+    val canGoNextOverviewMonth: Boolean
+        get() = overviewMonthOffset < 0
+
+    fun selectOverviewDay(day: Int) {
+        selectedOverviewDay = if (selectedOverviewDay == day) null else day
+    }
+
+    fun overviewMonthRange(today: Int): DateRange =
+        ReportDateUtils.getRange(ReportPeriod.MONTH, today, overviewMonthOffset)
+
+    fun overviewMonthTitle(range: DateRange): String =
+        ReportDateUtils.getTitle(ReportPeriod.MONTH, range)
+
+    fun overviewTransactions(source: FinanceData, range: DateRange): List<Txn> {
+        val selected = selectedOverviewDay
+        return source.recentFirst
+            .filter { it.type == TxType.INCOME || it.type == TxType.EXPENSE }
+            .filter { if (selected != null) it.day == selected else range.containsDate(it.day) }
+    }
+
+    fun overviewDaysWithActivity(source: FinanceData, range: DateRange): Set<Int> =
+        source.txns
+            .asSequence()
+            .filter { (it.type == TxType.INCOME || it.type == TxType.EXPENSE) && range.containsDate(it.day) }
+            .map { it.day }
+            .toSet()
 
     // Lấy khoảng ngày của kỳ đang chọn
     fun getRange(today: Int): DateRange {
@@ -251,6 +304,25 @@ class ReportViewModel(
 
     companion object {
         private val weekdays = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+
+        val calendarWeekdays = weekdays
+
+        fun buildMonthCalendarCells(range: DateRange): List<Int?> {
+            val year = FinanceDate.year(range.startDate)
+            val month = FinanceDate.month(range.startDate)
+            val cal = java.util.GregorianCalendar().apply {
+                clear()
+                set(year, month - 1, 1, 12, 0)
+            }
+            val leadingEmpty = (cal.get(java.util.Calendar.DAY_OF_WEEK) - java.util.Calendar.MONDAY + 7) % 7
+            val daysInMonth = cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+            val cells = MutableList<Int?>(leadingEmpty) { null }
+            for (d in 1..daysInMonth) {
+                cells += year * 10000 + month * 100 + d
+            }
+            while (cells.size % 7 != 0) cells += null
+            return cells
+        }
 
         private fun toInt(c: java.util.Calendar) =
             c.get(java.util.Calendar.YEAR) * 10000 + (c.get(java.util.Calendar.MONTH) + 1) * 100 + c.get(java.util.Calendar.DAY_OF_MONTH)
