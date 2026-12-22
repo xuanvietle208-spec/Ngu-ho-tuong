@@ -62,6 +62,12 @@ data class GroupExpenseEntity(
 @Entity(tableName = "group_paid", primaryKeys = ["groupId", "pos"])
 data class PaidEntity(val groupId: String, val pos: Int, val fromId: String, val toId: String, val amount: Long)
 
+/** Giá trị đơn lẻ của tài khoản. Hiện có "lastId": id lớn nhất đã cấp, không giảm khi xóa dữ liệu. */
+@Entity(tableName = "meta")
+data class MetaEntity(@PrimaryKey val name: String, val num: Long)
+
+internal const val LAST_ID = "lastId"
+
 @Entity(tableName = "users")
 data class UserEntity(@PrimaryKey val email: String, val name: String, val salt: String, val hash: String)
 
@@ -71,6 +77,7 @@ class DbData(
     val goals: List<GoalEntity>, val groups: List<GroupEntity>, val members: List<MemberEntity>,
     val expenses: List<GroupExpenseEntity>, val paid: List<PaidEntity>,
     val categories: List<CategoryEntity> = emptyList(),
+    val lastId: Long = 0L,
 )
 
 @Dao
@@ -84,6 +91,7 @@ abstract class DataDao {
     @Query("SELECT * FROM group_expenses ORDER BY groupId, pos") abstract suspend fun expenses(): List<GroupExpenseEntity>
     @Query("SELECT * FROM group_paid ORDER BY groupId, pos") abstract suspend fun paid(): List<PaidEntity>
     @Query("SELECT * FROM categories ORDER BY pos") abstract suspend fun categories(): List<CategoryEntity>
+    @Query("SELECT num FROM meta WHERE name = 'lastId'") abstract suspend fun lastId(): Long?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putWallets(l: List<WalletEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putTxns(l: List<TxnEntity>)
@@ -94,6 +102,7 @@ abstract class DataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putExpenses(l: List<GroupExpenseEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putPaid(l: List<PaidEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putCategories(l: List<CategoryEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putMeta(m: MetaEntity)
 
     @Query("DELETE FROM wallets") abstract suspend fun clearWallets()
     @Query("DELETE FROM txns") abstract suspend fun clearTxns()
@@ -106,7 +115,7 @@ abstract class DataDao {
     @Query("DELETE FROM categories") abstract suspend fun clearCategories()
 
     @Transaction
-    open suspend fun load() = DbData(wallets(), txns(), budgets(), goals(), groups(), members(), expenses(), paid(), categories())
+    open suspend fun load() = DbData(wallets(), txns(), budgets(), goals(), groups(), members(), expenses(), paid(), categories(), lastId() ?: 0L)
 
     @Query("SELECT MIN(pos) FROM txns") abstract suspend fun firstPosition(): Int?
     @Query("SELECT pos FROM txns WHERE id = :id") abstract suspend fun positionOf(id: Long): Int?
@@ -116,6 +125,7 @@ abstract class DataDao {
     @Transaction
     open suspend fun saveChanges(before: FinanceData, after: FinanceData) {
         if (before.groups != after.groups) return replaceAll(after.toDb())
+        if (before.lastId != after.lastId) putMeta(MetaEntity(LAST_ID, after.lastId))
         if (before.wallets != after.wallets) {
             val old = before.wallets
             val removed = old.any { w -> after.wallets.none { it.id == w.id } }
@@ -176,6 +186,7 @@ abstract class DataDao {
         clearWallets(); clearTxns(); clearBudgets(); clearGoals(); clearGroups(); clearMembers(); clearExpenses(); clearPaid(); clearCategories()
         putWallets(d.wallets); putTxns(d.txns); putBudgets(d.budgets); putGoals(d.goals)
         putGroups(d.groups); putMembers(d.members); putExpenses(d.expenses); putPaid(d.paid); putCategories(d.categories)
+        putMeta(MetaEntity(LAST_ID, d.lastId))
     }
 }
 
@@ -192,6 +203,13 @@ internal class AddCategories(from: Int) : Migration(from, from + 1) {
                 colorHex INTEGER NOT NULL
             )""".trimIndent()
         )
+    }
+}
+
+// Bộ đếm id lưu riêng để id đã xóa không bị cấp lại. Bảng trống thì lấy theo id lớn nhất hiện có.
+internal class AddMeta(from: Int) : Migration(from, from + 1) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `meta` (`name` TEXT NOT NULL, `num` INTEGER NOT NULL, PRIMARY KEY(`name`))")
     }
 }
 
@@ -218,9 +236,9 @@ interface UserDao {
     entities = [
         WalletEntity::class, TxnEntity::class, BudgetEntity::class, GoalEntity::class,
         GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class,
-        UserEntity::class, CategoryEntity::class,
+        UserEntity::class, CategoryEntity::class, MetaEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -235,7 +253,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         internal fun build(context: Context, fileName: String): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, fileName)
-                .addMigrations(MIGRATION_1_2, AddCategories(2), AddMonthlySchedule(3))
+                .addMigrations(MIGRATION_1_2, AddCategories(2), AddMonthlySchedule(3), AddMeta(4))
                 .build()
     }
 }
@@ -245,8 +263,9 @@ abstract class AppDatabase : RoomDatabase() {
     entities = [
         WalletEntity::class, TxnEntity::class, BudgetEntity::class, GoalEntity::class,
         GroupEntity::class, MemberEntity::class, GroupExpenseEntity::class, PaidEntity::class, CategoryEntity::class,
+        MetaEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class DataDatabase : RoomDatabase() {
@@ -273,7 +292,7 @@ abstract class DataDatabase : RoomDatabase() {
 
         internal fun build(context: Context, fileName: String): DataDatabase =
             Room.databaseBuilder(context.applicationContext, DataDatabase::class.java, fileName)
-                .addMigrations(AddCategories(1), AddMonthlySchedule(2))
+                .addMigrations(AddCategories(1), AddMonthlySchedule(2), AddMeta(3))
                 .build()
     }
 }

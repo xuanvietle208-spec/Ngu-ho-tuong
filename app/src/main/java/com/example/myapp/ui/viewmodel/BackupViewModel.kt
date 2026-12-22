@@ -145,7 +145,8 @@ class BackupViewModel(
                         // Ghi bù trong cùng lần khôi phục để lỗi Room hoàn tác cả lịch và số dư.
                         val posting = withContext(worker) { restored.postDueWithNotice(FinanceDate.today()) }
                         val ready = posting.data
-                        finance.updateAndAwait { ready.copy(groups = it.groups) }
+                        // Giữ bộ đếm id của máy nếu lớn hơn, để id đã dùng trên máy này không bị cấp lại.
+                        finance.updateAndAwait { ready.copy(groups = it.groups, lastId = maxOf(it.lastId, ready.lastId)) }
                         val extra = ready.txns.size - restored.txns.size
                         message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví vào máy." +
                             (if (extra > 0) " Đã ghi bù $extra giao dịch lặp." else "") +

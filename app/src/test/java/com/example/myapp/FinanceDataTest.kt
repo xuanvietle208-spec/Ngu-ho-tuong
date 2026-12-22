@@ -57,14 +57,16 @@ class FinanceDataTest {
         val after = data.addTxn("Phở", 50_000, TxType.EXPENSE, "food", "cash")
         assertEquals(data.balance("cash") - 50_000, after.balance("cash"))
         assertEquals(data.spent("food") + 50_000, after.spent("food"))
-        assertEquals(data, after.deleteTxn(after.txns.first()))
+        val undone = after.deleteTxn(after.txns.first())
+        assertEquals(data, undone.copy(lastId = data.lastId)) // bộ đếm id không lùi
+        assertEquals(after.txns.first().id, undone.lastId)
     }
 
     @Test fun transferMovesMoneyWithoutChangingTotal() {
         val after = data.addTxn("Chuyển ví", 100_000, TxType.TRANSFER, "transfer", "vcb", "cash")
         assertEquals(data.totalBalance, after.totalBalance)
         assertEquals(data.balance("cash") + 100_000, after.balance("cash"))
-        assertEquals(data, after.deleteTxn(after.txns.first()))
+        assertEquals(data, after.deleteTxn(after.txns.first()).copy(lastId = data.lastId))
     }
 
     @Test fun idsStayUnique() {
@@ -194,16 +196,32 @@ class FinanceDataTest {
         }
     }
 
-    @Test fun deletedTxnIdIsNotReused() {
+    @Test fun deletedTxnIdIsNeverReusedEvenInTheSameMillisecond() {
+        // Xóa rồi thêm ngay, lặp 1.000 lần (không chờ): mọi id phải khác nhau.
+        var d = data
+        val seen = HashSet<Long>(d.txns.map { it.id })
+        repeat(1_000) {
+            d = d.addTxn("x$it", 1, TxType.INCOME, "salary", "cash")
+            val added = d.txns.first()
+            org.junit.Assert.assertTrue("id ${added.id} bị cấp lại", seen.add(added.id))
+            d = d.deleteTxn(added)
+        }
+        assertEquals(data.txns, d.txns)
+    }
+
+    @Test fun counterSurvivesRoomAndDoesNotDependOnClock() {
         val added = data.addTxn("Phở", 50_000, TxType.EXPENSE, "food", "cash")
-        val first = added.txns.first()
-        val afterDelete = added.deleteTxn(first)
-        Thread.sleep(2) // sang mili giây khác
+        val id = added.txns.first().id
+        val reloaded = added.deleteTxn(added.txns.first()).toDb().toModel()
+        assertEquals(id, reloaded.lastId)
+        assertEquals(id + 1, reloaded.addTxn("Bún", 1, TxType.EXPENSE, "food", "cash").txns.first().id)
+    }
 
-        val again = afterDelete.addTxn("Bún", 40_000, TxType.EXPENSE, "food", "cash").txns.first()
-
-        org.junit.Assert.assertNotEquals(first.id, again.id)
-        org.junit.Assert.assertTrue(again.id > first.id)
+    @Test fun dataWithoutCounterStartsAfterLargestId() {
+        // Ví dụ dữ liệu khôi phục từ máy có đồng hồ chạy nhanh: id lớn hơn thời điểm hiện tại.
+        val future = System.currentTimeMillis() + 3_600_000
+        val d = FinanceData(wallets = data.wallets, txns = listOf(data.txns.first().copy(id = future)))
+        assertEquals(future + 1, d.addTxn("x", 1, TxType.INCOME, "salary", "cash").txns.first().id)
     }
 
     @Test fun idsStayUniqueWithinTheSameMillisecond() {
@@ -215,14 +233,15 @@ class FinanceDataTest {
         assertEquals(added.sortedDescending(), added)
     }
 
-    @Test fun deletedWalletIdIsNotReused() {
-        val withWallet = data.addWallet("Ví tạm", 0)
-        val wallet = withWallet.wallets.last()
-        val removed = withWallet.deleteWallet(wallet.id)
-        Thread.sleep(2)
-
-        val again = removed.addWallet("Ví mới", 0).wallets.last()
-
-        org.junit.Assert.assertNotEquals(wallet.id, again.id)
+    @Test fun deletedWalletIdIsNeverReused() {
+        var d = data
+        val seen = HashSet<String>()
+        repeat(1_000) {
+            d = d.addWallet("Ví tạm", 0)
+            val wallet = d.wallets.last()
+            org.junit.Assert.assertTrue("id ${wallet.id} bị cấp lại", seen.add(wallet.id))
+            d = d.deleteWallet(wallet.id)
+        }
+        assertEquals(data.wallets, d.wallets)
     }
 }

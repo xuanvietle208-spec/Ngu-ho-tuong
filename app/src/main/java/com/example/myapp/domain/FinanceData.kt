@@ -101,6 +101,8 @@ data class FinanceData(
     val goals: List<Goal> = emptyList(),
     val groups: List<Group> = emptyList(),
     val categories: List<Category> = emptyList(),
+    /** Id lớn nhất từng cấp cho giao dịch hoặc ví. Không giảm khi xóa, được lưu trong Room. */
+    val lastId: Long = 0L,
 ) {
     val effectiveCategories: List<Category>
         get() = categories.ifEmpty { Catalog.categories }
@@ -217,14 +219,14 @@ data class FinanceData(
      * Id mới, không trùng id đang có và không lấy lại id của giao dịch/ví đã xóa.
      *
      * Chỉ lấy "id lớn nhất + 1" thì xóa giao dịch mới nhất rồi thêm giao dịch khác sẽ nhận lại đúng
-     * id cũ, dễ gây nhầm ở chỗ còn giữ id (hoàn tác, lịch lặp). Vì vậy id không nhỏ hơn thời điểm
-     * hiện tại (mili giây): id đã cấp luôn nhỏ hơn thời điểm cấp id sau. Nhiều id trong cùng mili giây
-     * vẫn khác nhau nhờ "lớn nhất + 1". Chỉ khi đồng hồ máy bị chỉnh lùi mới có thể trùng lại.
+     * id cũ, dễ gây nhầm ở chỗ còn giữ id (hoàn tác, lịch lặp). Vì vậy dùng bộ đếm [lastId] chỉ tăng,
+     * được lưu cùng dữ liệu; không phụ thuộc đồng hồ máy. Dữ liệu cũ chưa có bộ đếm thì bắt đầu từ
+     * id lớn nhất đang có. Nơi cấp id phải ghi lại [lastId] = id vừa cấp.
      */
-    private fun nextId(now: Long = System.currentTimeMillis()): Long {
+    private fun nextId(): Long {
         val maxTxn = txns.maxOfOrNull { it.id } ?: 0L
         val maxWallet = wallets.mapNotNull { it.id.removePrefix("w").toLongOrNull() }.maxOrNull() ?: 0L
-        return maxOf(100L, maxTxn + 1, maxWallet + 1, now)
+        return maxOf(99L, lastId, maxTxn, maxWallet) + 1
     }
 
     private fun List<Wallet>.adjust(walletId: String, delta: Long) =
@@ -293,7 +295,8 @@ data class FinanceData(
 
         return copy(
             txns = listOf(t) + txns,
-            wallets = w
+            wallets = w,
+            lastId = t.id,
         )
     }
 
@@ -399,8 +402,10 @@ data class FinanceData(
         return copy(txns = txns - t, wallets = walletsAfterDeletion(t))
     }
 
-    fun addWallet(name: String, balance: Long, iconKey: String = "wallet") =
-        copy(wallets = wallets + Wallet("w${nextId()}", name, balance, iconKey))
+    fun addWallet(name: String, balance: Long, iconKey: String = "wallet"): FinanceData {
+        val id = nextId()
+        return copy(wallets = wallets + Wallet("w$id", name, balance, iconKey), lastId = id)
+    }
 
     fun renameWallet(id: String, name: String) = copy(wallets = wallets.map { if (it.id == id) it.copy(name = name) else it })
 

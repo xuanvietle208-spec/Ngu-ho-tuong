@@ -31,7 +31,8 @@ class MonthlySchedulesTest {
         assertEquals(20240531, after.txns.single { it.nextRepeatDay != null }.nextRepeatDay)
         assertEquals(4, after.txns.distinctBy { it.id }.size)
         assertEquals(after, after.toDb().toModel().postDueTransactions(20240430))
-        assertEquals(after, BackupCodec.decode(BackupCodec.encode(after)).postDueTransactions(20240430))
+        // Bản sao lưu không mang bộ đếm id (khi khôi phục lấy giá trị lớn hơn của máy).
+        assertEquals(after.copy(lastId = 0), BackupCodec.decode(BackupCodec.encode(after)).postDueTransactions(20240430))
     }
 
     @Test fun transferWaitsAndRetriesWithoutPartialDebit() {

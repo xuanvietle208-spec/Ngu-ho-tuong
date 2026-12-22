@@ -66,6 +66,8 @@ private abstract class UnsupportedDao : DataDao() {
     override suspend fun positionOf(id: Long): Int? = unsupported()
     override suspend fun deleteTxn(id: Long): Int = unsupported()
     override suspend fun clearCategories() = unsupported()
+    override suspend fun lastId(): Long? = unsupported()
+    override suspend fun putMeta(m: com.example.myapp.data.db.MetaEntity) = unsupported()
 }
 
 private class MemoryDao : UnsupportedDao() {
