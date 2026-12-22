@@ -39,51 +39,52 @@ private fun FinanceData.canPost(t: Txn): Boolean {
     }
 }
 
-/** Các kỳ chi đã ghi bù làm ví âm thêm, để báo cho người dùng ngay thay vì đợi họ mở danh sách. */
-data class ScheduleNotice(val posted: List<Txn>, val overdrawn: List<Wallet>) {
-    /** Gộp với thông báo chưa đóng: giữ các kỳ cũ, số dư lấy theo lần ghi mới nhất. */
-    operator fun plus(later: ScheduleNotice) = ScheduleNotice(
-        posted = posted + later.posted,
-        overdrawn = overdrawn.filter { w -> later.overdrawn.none { it.id == w.id } } + later.overdrawn,
-    )
+/** Một kỳ chi được ghi khi ví không đủ tiền; [wallet] là ví ngay sau khi ghi kỳ đó. */
+data class Overdraft(val txn: Txn, val wallet: Wallet)
+
+/** Các kỳ chi đã ghi khi ví thiếu tiền, để báo cho người dùng ngay thay vì đợi họ mở danh sách. */
+data class ScheduleNotice(val overdrafts: List<Overdraft>) {
+    /** Gộp với thông báo chưa đóng. */
+    operator fun plus(later: ScheduleNotice) = ScheduleNotice(overdrafts + later.overdrafts)
 }
 
-/** null nếu lần ghi bù từ [before] sang [after] không làm ví nào âm thêm. */
-fun scheduleNotice(before: FinanceData, after: FinanceData): ScheduleNotice? {
-    val overdrawn = after.wallets.filter { w ->
-        w.balance < 0 && w.balance < (before.wallets.firstOrNull { it.id == w.id }?.balance ?: 0L)
-    }
-    if (overdrawn.isEmpty()) return null
-    val old = before.txns.mapTo(HashSet()) { it.id }
-    val posted = after.txns.filter { t ->
-        t.id !in old && t.type == TxType.EXPENSE && overdrawn.any { it.id == t.walletId }
-    }
-    return ScheduleNotice(posted.sortedBy { it.day }, overdrawn)
-}
+/** Kết quả ghi bù: dữ liệu mới và các kỳ đã ghi khi thiếu tiền (null nếu không có). */
+data class SchedulePosting(val data: FinanceData, val notice: ScheduleNotice?)
 
 /** Mỗi kỳ tạo một giao dịch thường. Ngày kế tiếp và số dư được lưu cùng một lần ghi Room. */
-internal fun FinanceData.postDueTransactions(today: Int): FinanceData {
-    if (txns.none { (it.nextRepeatDay ?: Int.MAX_VALUE) <= today }) return this
+internal fun FinanceData.postDueTransactions(today: Int): FinanceData = postDueWithNotice(today).data
+
+/**
+ * Như [postDueTransactions], đồng thời ghi lại từng kỳ chi bị thiếu tiền ngay lúc ghi kỳ đó: kỳ ghi khi
+ * ví còn đủ thì không bị liệt kê, và kỳ làm ví âm vẫn được báo dù kỳ thu sau đó bù lại.
+ */
+internal fun FinanceData.postDueWithNotice(today: Int): SchedulePosting {
+    if (txns.none { (it.nextRepeatDay ?: Int.MAX_VALUE) <= today }) return SchedulePosting(this, null)
     val queue = PriorityQueue(compareBy<Txn> { it.nextRepeatDay }
         .thenBy { it.type != TxType.INCOME }.thenBy { it.id })
     txns.filterTo(queue) { (it.nextRepeatDay ?: Int.MAX_VALUE) <= today }
 
     val advanced = mutableMapOf<Long, Int>()
+    val overdrafts = mutableListOf<Overdraft>()
     var result = this
     while (queue.isNotEmpty()) {
         val t = queue.remove()
         val due = checkNotNull(t.nextRepeatDay)
         // Giữ nguyên kỳ chuyển ví còn thiếu tiền. Khi số dư thay đổi, thử lại từ đúng kỳ này.
         if (!result.canPost(t)) continue
+        val short = t.type == TxType.EXPENSE &&
+            result.wallets.first { it.id == t.walletId }.balance < t.amount
         result = result.addTxn(t.title, t.amount, t.type, t.categoryId, t.walletId, t.toWalletId, due)
+        if (short) overdrafts += Overdraft(result.txns.first(), result.wallets.first { it.id == t.walletId })
         val next = firstRepeat(t.day, due)
         advanced[t.id] = next
         if (next <= today) queue.add(t.copy(nextRepeatDay = next))
     }
-    if (advanced.isEmpty()) return this
-    return result.copy(txns = result.txns.map { t ->
+    if (advanced.isEmpty()) return SchedulePosting(this, null)
+    val posted = result.copy(txns = result.txns.map { t ->
         advanced[t.id]?.let { t.copy(nextRepeatDay = it) } ?: t
     })
+    return SchedulePosting(posted, overdrafts.takeIf { it.isNotEmpty() }?.let(::ScheduleNotice))
 }
 
 internal fun FinanceData.stopRepeating(id: Long): FinanceData =

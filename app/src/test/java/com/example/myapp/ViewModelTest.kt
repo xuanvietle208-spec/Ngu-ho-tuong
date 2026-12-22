@@ -9,6 +9,7 @@ import com.example.myapp.data.Wallet
 import com.example.myapp.data.db.DataDatabase
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.postDueTransactions
+import com.example.myapp.domain.postDueWithNotice
 import com.example.myapp.ui.viewmodel.AddTxnViewModel
 import com.example.myapp.ui.viewmodel.AppViewModel
 import com.example.myapp.ui.viewmodel.FinanceWriteViewModel
@@ -310,8 +311,7 @@ class ViewModelTest {
         kotlinx.coroutines.withTimeout(5_000) { while (vm.scheduleNotice == null) kotlinx.coroutines.delay(10) }
         job.cancel()
         val notice = checkNotNull(vm.scheduleNotice)
-        assertEquals(listOf("Tiền nhà"), notice.posted.map { it.title })
-        assertEquals(-40_000L, notice.overdrawn.single().balance)
+        assertEquals(listOf("Tiền nhà" to -40_000L), notice.overdrafts.map { it.txn.title to it.wallet.balance })
         assertEquals(-40_000L, repo.data.value.totalBalance)
         vm.dismissScheduleNotice()
         assertNull(vm.scheduleNotice)
@@ -516,11 +516,11 @@ class ViewModelTest {
         // Giả lập kỳ tới đã đến hạn hôm nay.
         val today = com.example.myapp.domain.FinanceDate.today()
         val due = saved.copy(txns = listOf(original.copy(nextRepeatDay = today)))
-        val posted = due.postDueTransactions(today)
+        val posting = due.postDueWithNotice(today)
+        val posted = posting.data
         assertEquals(2, posted.txns.size)
         assertEquals(-100_000L, posted.wallets.single { it.id == original.walletId }.balance)
-        val notice = checkNotNull(com.example.myapp.domain.scheduleNotice(due, posted))
-        assertEquals(listOf(today), notice.posted.map { it.day })
+        assertEquals(listOf(today), checkNotNull(posting.notice).overdrafts.map { it.txn.day })
     }
 
     @Test fun expenseCannotWrapNegativeBalanceIntoPositive() = runTest {

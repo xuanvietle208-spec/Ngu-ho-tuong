@@ -11,8 +11,7 @@ import com.example.myapp.data.BackupRepository
 import com.example.myapp.data.FinanceRepository
 import com.example.myapp.data.backupCounts
 import com.example.myapp.domain.FinanceDate
-import com.example.myapp.domain.postDueTransactions
-import com.example.myapp.domain.scheduleNotice
+import com.example.myapp.domain.postDueWithNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineDispatcher
@@ -144,13 +143,15 @@ class BackupViewModel(
                         // Nhóm chia tiền nằm trên Firestore riêng nên giữ nguyên.
                         // Chỉ báo thành công sau khi Room đã lưu xong.
                         // Ghi bù trong cùng lần khôi phục để lỗi Room hoàn tác cả lịch và số dư.
-                        val ready = withContext(worker) { restored.postDueTransactions(FinanceDate.today()) }
+                        val posting = withContext(worker) { restored.postDueWithNotice(FinanceDate.today()) }
+                        val ready = posting.data
                         finance.updateAndAwait { ready.copy(groups = it.groups) }
                         val extra = ready.txns.size - restored.txns.size
                         message = "Đã khôi phục ${restored.txns.size} giao dịch và ${restored.wallets.size} ví vào máy." +
                             (if (extra > 0) " Đã ghi bù $extra giao dịch lặp." else "") +
-                            (scheduleNotice(restored, ready)?.let { n ->
-                                " Ví đang âm: ${n.overdrawn.joinToString { it.name }}."
+                            (posting.notice?.let { n ->
+                                " Có kỳ chi được ghi khi ví thiếu tiền: " +
+                                    n.overdrafts.map { it.wallet.name }.distinct().joinToString() + "."
                             } ?: "")
                     } catch (e: CancellationException) {
                         throw e

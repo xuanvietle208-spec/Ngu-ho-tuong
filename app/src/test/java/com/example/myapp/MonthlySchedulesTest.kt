@@ -51,34 +51,45 @@ class MonthlySchedulesTest {
         assertEquals(2, after.txns.size)
         assertEquals(-20L, after.wallets.first { it.id == "a" }.balance)
         assertEquals(20240331, after.txns.single { it.nextRepeatDay != null }.nextRepeatDay)
-        val notice = scheduleNotice(d, after)!!
-        assertEquals(listOf(20240229), notice.posted.map { it.day })
-        assertEquals(listOf("a" to -20L), notice.overdrawn.map { it.id to it.balance })
+        val notice = d.postDueWithNotice(20240229).notice!!
+        assertEquals(listOf(20240229 to -20L), notice.overdrafts.map { it.txn.day to it.wallet.balance })
+        assertEquals(after, d.postDueWithNotice(20240229).data)
     }
 
-    @Test fun severalShortPeriodsAllPostAndAreAllReported() {
-        val d = ledger(0, rent)
-        val after = d.postDueTransactions(20240430)
-        assertEquals(-150L, after.totalBalance)
-        val notice = scheduleNotice(d, after)!!
-        assertEquals(listOf(20240229, 20240331, 20240430), notice.posted.map { it.day })
+    @Test fun onlyPeriodsPostedWhileShortAreReported() {
+        // Ví 120, ba kỳ chi 50: tháng 2 còn 70, tháng 3 còn 20 (đủ tiền), chỉ tháng 4 thiếu.
+        val notice = ledger(120, rent).postDueWithNotice(20240430).notice!!
+        assertEquals(listOf(20240430 to -30L), notice.overdrafts.map { it.txn.day to it.wallet.balance })
     }
 
-    @Test fun noNoticeWhenWalletStaysPositiveOrWasAlreadyLower() {
-        val d = ledger(200, rent)
-        assertNull(scheduleNotice(d, d.postDueTransactions(20240229)))
+    @Test fun severalShortPeriodsAreAllReported() {
+        val posting = ledger(0, rent).postDueWithNotice(20240430)
+        assertEquals(-150L, posting.data.totalBalance)
+        assertEquals(listOf(-50L, -100L, -150L), posting.notice!!.overdrafts.map { it.wallet.balance })
+    }
+
+    @Test fun shortExpenseIsReportedEvenIfALaterIncomeCoversIt() {
+        // Kỳ chi 50 ngày 10 làm ví âm, kỳ thu 80 ngày 20 bù lại: vẫn phải báo kỳ chi.
+        val expense = rent.copy(day = 20240110, nextRepeatDay = 20240210)
+        val salary = rent.copy(id = 2, type = TxType.INCOME, amount = 80, categoryId = "salary",
+            day = 20240120, nextRepeatDay = 20240220)
+        val posting = ledger(0, expense, salary).postDueWithNotice(20240225)
+        assertEquals(30L, posting.data.wallets.first { it.id == "a" }.balance)
+        assertEquals(listOf(20240210 to -50L), posting.notice!!.overdrafts.map { it.txn.day to it.wallet.balance })
+    }
+
+    @Test fun noNoticeWhenWalletHasEnoughOrPeriodIsIncome() {
+        assertNull(ledger(200, rent).postDueWithNotice(20240229).notice)
         // Ví đã âm từ trước mà kỳ lặp là khoản thu thì không báo.
         val salary = rent.copy(type = TxType.INCOME, categoryId = "salary")
-        val owed = ledger(-100, salary)
-        assertNull(scheduleNotice(owed, owed.postDueTransactions(20240229)))
+        assertNull(ledger(-100, salary).postDueWithNotice(20240229).notice)
     }
 
-    @Test fun noticesMergeKeepingLatestBalance() {
-        val first = ScheduleNotice(listOf(rent), listOf(Wallet("a", "A", -20, "cash")))
-        val later = ScheduleNotice(listOf(rent.copy(id = 2)), listOf(Wallet("a", "A", -70, "cash")))
-        val merged = first + later
-        assertEquals(listOf(1L, 2L), merged.posted.map { it.id })
-        assertEquals(listOf(-70L), merged.overdrawn.map { it.balance })
+    @Test fun noticesMergeInOrder() {
+        val a = Wallet("a", "A", -20, "cash")
+        val first = ScheduleNotice(listOf(Overdraft(rent, a)))
+        val later = ScheduleNotice(listOf(Overdraft(rent.copy(id = 2), a.copy(balance = -70))))
+        assertEquals(listOf(1L, 2L), (first + later).overdrafts.map { it.txn.id })
     }
 
     @Test fun expenseNeverUnderflowsTheBalance() {

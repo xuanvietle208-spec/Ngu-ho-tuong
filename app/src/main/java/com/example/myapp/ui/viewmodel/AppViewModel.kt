@@ -11,14 +11,13 @@ import com.example.myapp.data.Settings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
-import com.example.myapp.domain.postDueTransactions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.example.myapp.domain.FinanceData
 import com.example.myapp.domain.ScheduleNotice
-import com.example.myapp.domain.scheduleNotice
+import com.example.myapp.domain.postDueWithNotice
 
 /** Khởi động ứng dụng: nạp dữ liệu của phiên đăng nhập đã lưu và cung cấp giao diện sáng/tối. */
 class AppViewModel(
@@ -50,12 +49,13 @@ class AppViewModel(
             if (snapshot == failed) return@collect
             failed = null
             scheduleError = false
-            val posted = withContext(Dispatchers.Default) { snapshot.postDueTransactions(today) }
+            val posting = withContext(Dispatchers.Default) { snapshot.postDueWithNotice(today) }
+            val posted = posting.data
             if (posted === snapshot) return@collect
             try {
                 finance.updateAndAwait { current -> if (current === snapshot) posted else current }
                 if (finance.data.value === posted) {
-                    scheduleNotice(snapshot, posted)?.let { notice ->
+                    posting.notice?.let { notice ->
                         scheduleNotice = scheduleNotice?.plus(notice) ?: notice
                     }
                 }
